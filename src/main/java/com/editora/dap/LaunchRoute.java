@@ -89,6 +89,9 @@ public final class LaunchRoute {
             case "lldb", "codelldb" -> {
                 boolean rust = body.containsKey("cargo") || containsString(body.get("sourceLanguages"), "rust");
                 request.put("type", "lldb");
+                if (request.get("processCreateCommands") instanceof List<?> commands) {
+                    request.put("processCreateCommands", RemoteNativeAttach.waitingForStop(commands));
+                }
                 return new Route(Kind.CODELLDB, rust ? DebugLanguages.RUST : DebugLanguages.CPP, request, attach, "");
             }
             case "gdb" -> {
