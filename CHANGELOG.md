@@ -9,9 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **A counter for keyboard macros.** **Macro: Insert Counter** types a number and counts on, so each replay writes the
-  next one; **Macro: Set Counter…** chooses the start, the step and leading zeros (`001`, `10 +10`). With several cursors
-  each gets its own number. `C-x C-k C-i` and `C-x C-k C-c` in the Emacs keymap.
+- **Run any shell command on the selection.** *Shell: Filter Selection Through Command…* (`M-|` in the Emacs keymap)
+  replaces each selection, or the whole file, with what a command such as `sort | uniq` or `jq .` makes of it, as one
+  undo step. *Insert Command Output…* (`M-!`) puts what a command prints at every cursor, and *Send Selection to
+  Command…* only shows it. They run where the file is, on a remote host too. A command that fails changes nothing.
 - **Keys that depend on where you are.** A key rule gives a key a command only for a language, a file name, a selection,
   several cursors, a read-only file or a debug session, such as `C-c C-c` running the file in
   Python only. **Keymap: Edit Key Rules** opens the file, and saving it applies it.
@@ -33,12 +34,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it again the same way. A server that reloads itself, such as Vite, `next dev` or Uvicorn with `--reload`, gets no such
   line.
 
+- **A counter for keyboard macros.** **Macro: Insert Counter** types a number and counts on, so each replay writes the
+  next one; **Macro: Set Counter…** chooses the start, the step and leading zeros (`001`, `10 +10`). With several cursors
+  each gets its own number. `C-x C-k C-i` and `C-x C-k C-c` in the Emacs keymap.
 - **Write the message of squashed commits in the Interactive Rebase form.** Select a commit marked Squash, or the one it
   goes into, and the box below holds their messages put together, ready to edit. Before, a squash always kept both
   messages as they were, and changing them took a second rebase or an amend.
 
 ### Fixed
 
+- **Your own CodeLLDB remote configuration no longer gives up on a good connection.** An `lldb` configuration in
+  `launch.json` that connects with `gdb-remote` or `process connect` in its `processCreateCommands` could fail at once
+  with "Process is not valid" on a busy machine, as **Attach to Remote Program…** once did. The connection now waits
+  for the program's stop, and one made with `process connect` runs on to your breakpoints too.
+- **Stop ends a remote program debugged with CodeLLDB on a busy machine too.** CodeLLDB was closed when it took more
+  than a moment to end the program, which left the program and its `gdbserver` running. It now gets up to five seconds.
 - **The Markdown preview stays at its end while it is being updated.** When a block at the end turned out taller than
   expected just as the preview was re-rendered, the preview could jump back up from the end.
 - **Stop ends a remote program debugged with GDB.** With a program under `gdbserver`, Stop could leave both the program

@@ -61,9 +61,36 @@ final class ExternalToolCoordinator {
      *  deleted/edited tool can't be re-run stale. */
     private @Nullable String lastToolName;
 
+    /** One-off shell commands on the selection: they share this feature's runner, console and rules. */
+    private final ShellCommandActions shell;
+
     ExternalToolCoordinator(CoordinatorHost host, Ops ops) {
         this.host = host;
         this.ops = ops;
+        this.shell = new ShellCommandActions(host, new ShellOps(), () -> service);
+    }
+
+    private final class ShellOps implements ShellCommandActions.Ops {
+        @Override
+        public boolean enabled() {
+            return isEnabled();
+        }
+
+        @Override
+        public boolean mayLeave(EditorBuffer buffer) {
+            return plaintextOut.test(buffer);
+        }
+
+        @Override
+        public @Nullable Path folder() {
+            return defaultDir();
+        }
+
+        @Override
+        public void console(String command, ProcessRunner.Result r, String note) {
+            ops.openConsole();
+            panel().show(command, "$ " + command, r.out(), note.isEmpty() ? r.err() : note + "\n" + r.err(), r.exit());
+        }
     }
 
     /** The console panel — used as the External Tools tool window's content (owned by {@code MainController}). */
@@ -98,6 +125,9 @@ final class ExternalToolCoordinator {
         registry.register(Command.of("externalTool.run", this::runPicker));
         registry.register(Command.of("externalTool.clearOutput", () -> panel().clearConsole()));
         registry.register(Command.of("externalTool.rerunLast", this::rerunLast));
+        registry.register(Command.of("shell.filter", shell::filter));
+        registry.register(Command.of("shell.insertOutput", shell::insertOutput));
+        registry.register(Command.of("shell.sendSelection", shell::sendSelection));
         registerToolCommands(registry);
     }
 
