@@ -60,7 +60,7 @@ class BuildScriptsTest implements AutoCloseable {
     private static final String FAKE_CURL =
             """
             #!/bin/sh
-            # curl -fsSL --retry 3 -o <dest> <url>
+            # curl -fsSL --retry 5 --retry-all-errors -o <dest> <url>
             while [ $# -gt 0 ]; do
               case "$1" in
                 -o) dest="$2"; shift ;;

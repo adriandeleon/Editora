@@ -53,7 +53,7 @@ esac
 # fetch_verified <url> <sha256> <dest>: download, then refuse the file unless its SHA-256 is the pinned one.
 fetch_verified() {
   local url="$1" want="$2" dest="$3" got
-  curl -fsSL --retry 3 -o "$dest" "$url"
+  curl -fsSL --retry 5 --retry-all-errors -o "$dest" "$url"
   got="$(sha256sum "$dest" | cut -d' ' -f1)"
   if [ "$got" != "$want" ]; then
     echo "[appimage] CHECKSUM MISMATCH for $url" >&2
