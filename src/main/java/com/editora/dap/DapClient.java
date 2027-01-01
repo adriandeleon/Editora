@@ -822,6 +822,35 @@ public final class DapClient implements IDebugProtocolClient {
     /** When the adapter is killed though it has not quit yet ({@link System#nanoTime}); 0 before the session ends. */
     private volatile long quitDeadline;
 
+    /** How long {@link #awaitPause} waits for a pause to stop the program before it asks again. */
+    private static final long PAUSE_AGAIN_MILLIS = 500;
+
+    /** Held to send a request that lets the program run, and to end that ({@link #awaitPause}). */
+    private final Object resumeGate = new Object();
+
+    /** Whether the program was let run and no stop has been reported since. */
+    private volatile boolean resumedSinceStop;
+
+    /**
+     * Sends {@code request}, which lets the program run, unless the session is ending: a Continue still waiting for
+     * its breakpoints set the program running behind Stop's back, and GDB could not quit.
+     */
+    private <T> CompletableFuture<T> letRun(Supplier<CompletableFuture<T>> request) {
+        CompletableFuture<T> sent;
+        synchronized (resumeGate) {
+            if (disposed || quitDeadline != 0) {
+                return CompletableFuture.failedFuture(new CancellationException("The debug session ended"));
+            }
+            resumedSinceStop = true; // before it is sent: the stop it leads to may come at once
+            sent = request.get();
+        }
+        return sent.whenComplete((r, e) -> {
+            if (e != null) {
+                resumedSinceStop = false; // refused: still stopped, or it says so when asked
+            }
+        });
+    }
+
     /** Completed by the next stop, while {@link #awaitPause} waits for one. */
     private volatile @Nullable CompletableFuture<Void> stopAwaited;
 
@@ -835,7 +864,11 @@ public final class DapClient implements IDebugProtocolClient {
      * ended, or was never reached: GDB reports a stop as soon as it has attached to a debug server.
      */
     private void awaitPause(IDebugProtocolServer s) {
-        quitDeadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(TERMINATE_WAIT_MILLIS);
+        boolean letRun;
+        synchronized (resumeGate) {
+            quitDeadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(TERMINATE_WAIT_MILLIS);
+            letRun = resumedSinceStop; // none is sent from here on
+        }
         CompletableFuture<Void> stop = new CompletableFuture<>();
         stopAwaited = stop; // before asking: a stop that arrives in between counts
         int thread = lastStoppedThread;
@@ -847,12 +880,20 @@ public final class DapClient implements IDebugProtocolClient {
             StackTraceArguments top = new StackTraceArguments();
             top.setThreadId(thread);
             top.setLevels(1);
-            boolean stopped =
-                    s.stackTrace(top).handle((r, e) -> e == null).get(quitMillisLeft(), TimeUnit.MILLISECONDS);
+            // Not asked after a Continue: GDB answers that one before it lets the program run, and until it does a
+            // stack trace is answered as if it stayed stopped (24 of 24 with GDB 16.3), so it was not paused.
+            boolean stopped = !letRun
+                    && s.stackTrace(top).handle((r, e) -> e == null).get(quitMillisLeft(), TimeUnit.MILLISECONDS);
             if (!stopped) {
                 PauseArguments a = new PauseArguments();
                 a.setThreadId(thread);
-                s.pause(a).thenCompose(v -> stop).get(quitMillisLeft(), TimeUnit.MILLISECONDS);
+                // Again until it stops: GDB drops a pause that comes before the program is really running.
+                while (!stop.isDone() && System.nanoTime() < quitDeadline) {
+                    s.pause(a).get(quitMillisLeft(), TimeUnit.MILLISECONDS);
+                    stop.copy()
+                            .completeOnTimeout(null, PAUSE_AGAIN_MILLIS, TimeUnit.MILLISECONDS)
+                            .get(quitMillisLeft(), TimeUnit.MILLISECONDS);
+                }
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -1734,6 +1775,7 @@ public final class DapClient implements IDebugProtocolClient {
 
     @Override
     public void stopped(StoppedEventArguments args) {
+        resumedSinceStop = false;
         rememberProgram(false);
         Integer tid = args.getThreadId();
         if (tid == null) {
@@ -2697,13 +2739,11 @@ public final class DapClient implements IDebugProtocolClient {
     private <T> CompletableFuture<T> afterBreakpoints(Supplier<CompletableFuture<T>> request) {
         CompletableFuture<Void> pending = breakpointsAnswered;
         if (pending.isDone()) {
-            return request.get();
+            return letRun(request);
         }
         return pending.copy()
                 .completeOnTimeout(null, BREAKPOINTS_BEFORE_RUN_WAIT.toMillis(), TimeUnit.MILLISECONDS)
-                .thenCompose(v -> disposed
-                        ? CompletableFuture.failedFuture(new CancellationException("The debug session ended"))
-                        : request.get());
+                .thenCompose(v -> letRun(request));
     }
 
     /**

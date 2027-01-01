@@ -38,6 +38,7 @@ final class StandInRemoteDebugger {
         boolean stopsAgain = "paused".equals(args[1]);
         boolean running = false;
         boolean entered = false;
+        boolean justLetRun = false;
         int attach = 0;
         DataInputStream in = new DataInputStream(System.in);
         Path ended = args.length > 2 ? Path.of(args[2]) : null; // CodeLLDB
@@ -64,11 +65,12 @@ final class StandInRemoteDebugger {
                     stopped(ended == null ? "attach" : "exception");
                 }
                 case "stackTrace" -> {
-                    if (running) {
+                    if (running && !justLetRun) {
                         send("\"type\":\"response\",\"request_seq\":" + id + ",\"success\":false,\"command\":\""
                                 + command + "\",\"message\":\"notStopped\"");
                     } else {
                         answer(id, command, "{\"stackFrames\":[" + (entered ? frame : held) + "],\"totalFrames\":1}");
+                        justLetRun = false;
                     }
                 }
                 case "threads" -> answer(id, command, "{\"threads\":[{\"id\":1,\"name\":\"tally\"}]}");
@@ -78,16 +80,18 @@ final class StandInRemoteDebugger {
                     answer(id, command, "{\"allThreadsContinued\":true}");
                     entered = true;
                     running = !stopsAgain;
+                    justLetRun = running; // GDB answers the next stack trace as if it were still stopped
                     if (stopsAgain) {
                         stopped("breakpoint");
                     }
                 }
                 case "pause" -> {
                     answer(id, command, "{}");
-                    if (running) {
+                    if (running && !justLetRun) {
                         running = false;
                         stopped("pause");
                     }
+                    justLetRun = false; // GDB drops a pause that comes before the program is really running
                 }
                 case "disconnect" -> {
                     if (ended != null) {
