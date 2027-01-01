@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Run any shell command on the selection.** *Shell: Filter Selection Through Command…* (`M-|` in the Emacs keymap)
+  replaces each selection, or the whole file, with what a command such as `sort | uniq` or `jq .` makes of it, as one
+  undo step. *Insert Command Output…* (`M-!`) puts what a command prints at every cursor, and *Send Selection to
+  Command…* only shows it. They run where the file is, on a remote host too. A command that fails changes nothing.
+- **Editing commands work at every caret.** With multiple cursors, Duplicate, Move, Transpose and Reindent Lines, Toggle
+  Comment, the case commands, the kill and delete commands, Fill Paragraph, and the subword, sentence, paragraph,
+  expression and bracket motions used to act at the main caret only. They now act at all of them, as one undo step.
+  Text killed at several carets is yanked back to each. Line sorts work on each selection's lines.
+- **Typing help with multiple cursors.** Enter indents, brackets and quotes close and wrap, closing brackets line up, and
+  Backspace clears empty pairs and indentation at every caret, where these used to switch off. A replayed macro types at
+  every caret too.
+- **Emacs keys for multiple cursors:** `C-c c` followed by `n` (next occurrence), `s` (skip), `a` (all), `u` (undo
+  last), `l` (split into lines) or `e` (line ends), and `C-M-up` / `C-M-down` to add a caret above or below.
 - **Keys that depend on where you are.** A key rule gives a key a command only for a language, a file name, a selection,
   several cursors, a read-only file or a debug session, such as `C-c C-c` running the file in
   Python only. **Keymap: Edit Key Rules** opens the file, and saving it applies it.
@@ -19,15 +32,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   command that is still running after a second is followed as a log instead, as in `kubectl logs -f api | editora -`.
   A file that is really called `-` now opens with `editora ./-`.
 
-- **Editing commands work at every caret.** With multiple cursors, Duplicate, Move, Transpose and Reindent Lines, Toggle
-  Comment, the case commands, the kill and delete commands, Fill Paragraph, and the subword, sentence, paragraph,
-  expression and bracket motions used to act at the main caret only. They now act at all of them, as one undo step.
-  Text killed at several carets is yanked back to each. Line sorts work on each selection's lines.
-- **Typing help with multiple cursors.** Enter indents, brackets and quotes close and wrap, closing brackets line up, and
-  Backspace clears empty pairs and indentation at every caret, where these used to switch off. A replayed macro types at
-  every caret too.
-- **Emacs keys for multiple cursors:** `C-c c` followed by `n` (next occurrence), `s` (skip), `a` (all), `u` (undo
-  last), `l` (split into lines) or `e` (line ends), and `C-M-up` / `C-M-down` to add a caret above or below.
 - **Agents can have the running app take their edits: `apply_changes`.** An agent that edited code can now ask Editora
   to make what runs from the project run it. A Java program under the debugger loads the edits; an app started from the
   Run pane or an IDE window that is behind its source is restarted, and the agent hears when it listens on its port
@@ -45,9 +49,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Line commands no longer miss a line when carets are on lines that meet.** Delete Line with a caret on each of the
-  last two lines left the last one, and Delete, Indent and Outdent Lines skipped the lines only the second of two
-  selections touched when both were on one line.
 - **Your own CodeLLDB remote configuration no longer gives up on a good connection.** An `lldb` configuration in
   `launch.json` that connects with `gdb-remote` or `process connect` in its `processCreateCommands` could fail at once
   with "Process is not valid" on a busy machine, as **Attach to Remote Program…** once did. The connection now waits
@@ -65,6 +66,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the app could die on the spot with exit code 133: vscode-js-debug resumed it before it removed the breakpoint, which
   crashes the V8 of Electron 45. Continue and the steps now wait until breakpoints you just changed are in place, in
   every language, so a program no longer runs past one added right before Continue either.
+- **Line commands no longer miss a line when carets are on lines that meet.** Delete Line with a caret on each of the
+  last two lines left the last one, and Delete, Indent and Outdent Lines skipped the lines only the second of two
+  selections touched when both were on one line.
 - **An agent's edits reach the Java program it debugs in the ADE.** With a Java session running, only edits made with
   Editora's own tools were loaded into the program. Files changed by Claude Code, Codex, OpenCode or a shell command
   were not, so the agent went on debugging the old code and nothing said so. An edit made while an earlier one was

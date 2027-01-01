@@ -227,6 +227,8 @@
   "C-c c e": "edit.addCaretsToLineEnds",
   "C-M-up": "edit.addCaretAbove",
   "C-M-down": "edit.addCaretBelow",
+  "M-S-\\": "shell.filter",
+  "M-S-1": "shell.insertOutput",
   "C-c =": "edit.incrementNumber",
   "C-c -": "edit.decrementNumber",
   "C-c C-d r": "debug.restart",
