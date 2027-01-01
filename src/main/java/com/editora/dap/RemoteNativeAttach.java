@@ -54,6 +54,35 @@ public final class RemoteNativeAttach {
      */
     private static final String CODELLDB_WAITS = "script lldb.debugger.SetAsync(False)";
 
+    /** LLDB's async mode again, for what follows a connect: in synchronous mode a {@code continue} never returns. */
+    private static final String CODELLDB_ASYNC_AGAIN = "script lldb.debugger.SetAsync(True)";
+
+    /**
+     * A launch.json's own {@code processCreateCommands} with its connect to a debug server waiting for the program's
+     * stop, as {@link #CODELLDB_WAITS} does for Editora's: the connect only, since the commands after it may run the
+     * program. As they are when none connects, or when one sets LLDB's mode itself.
+     */
+    static List<?> waitingForStop(List<?> commands) {
+        if (commands.stream().noneMatch(RemoteNativeAttach::connects)
+                || commands.stream().anyMatch(c -> c instanceof String s && s.contains("SetAsync"))) {
+            return commands;
+        }
+        List<Object> out = new ArrayList<>();
+        for (Object command : commands) {
+            if (connects(command)) {
+                out.addAll(List.of(CODELLDB_WAITS, command, CODELLDB_ASYNC_AGAIN));
+            } else {
+                out.add(command);
+            }
+        }
+        return out;
+    }
+
+    /** Whether an LLDB command connects to a debug server: {@code gdb-remote …} or {@code process connect …}. */
+    private static boolean connects(@Nullable Object command) {
+        return command instanceof String s && s.strip().matches("(?s)(gdb-remote|process\\s+connect)(\\s.*)?");
+    }
+
     /**
      * CodeLLDB's request for the server at {@code address}: {@code program} made the target, then {@code gdb-remote}
      * connects the process (CodeLLDB's "custom launch").
@@ -134,16 +163,15 @@ public final class RemoteNativeAttach {
 
     /**
      * Whether {@code request} attaches to a debug server: GDB's {@code attach} with a {@code target}, or CodeLLDB's
-     * {@code gdb-remote}. Its first stops, in the loader before any code with sources, are passed over: the program
-     * was started stopped by the server, not by a breakpoint.
+     * {@code gdb-remote} or {@code process connect}. Its first stops, in the loader before any code with sources, are
+     * passed over: the program was started stopped by the server, not by a breakpoint.
      */
     public static boolean isRemote(Map<String, Object> request) {
         if ("attach".equals(request.get("request")) && request.get("target") instanceof String t && !t.isBlank()) {
             return true;
         }
         return request.get("processCreateCommands") instanceof List<?> cmds
-                && cmds.stream()
-                        .anyMatch(c -> c instanceof String s && s.strip().startsWith("gdb-remote"));
+                && cmds.stream().anyMatch(RemoteNativeAttach::connects);
     }
 
     /**

@@ -9,13 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Run any shell command on the selection.** *Shell: Filter Selection Through Command…* (`M-|` in the Emacs keymap)
+  replaces each selection, or the whole file, with what a command such as `sort | uniq` or `jq .` makes of it, as one
+  undo step. *Insert Command Output…* (`M-!`) puts what a command prints at every cursor, and *Send Selection to
+  Command…* only shows it. They run where the file is, on a remote host too. A command that fails changes nothing.
+- **Keys that depend on where you are.** A key rule gives a key a command only for a language, a file name, a selection,
+  several cursors, a read-only file or a debug session, such as `C-c C-c` running the file in
+  Python only. **Keymap: Edit Key Rules** opens the file, and saving it applies it.
 - **Complete a word from your open files.** *Edit: Complete Word from Open Files* completes the word at the cursor with
   one already in the file or another open tab, the nearest first; press it again for the next. It works in any file,
   without a language server. Alt+/ runs it in the IntelliJ keymap. **Changed:** so does `M-/` in the Emacs keymap, like
   Emacs' dabbrev; it opened the completion list, which `C-M-i` still does.
-- **Keys that depend on where you are.** A key rule gives a key a command only for a language, a file name, a selection,
-  several cursors, a read-only file or a debug session, such as `C-c C-c` running the file in
-  Python only. **Keymap: Edit Key Rules** opens the file, and saving it applies it.
 - **`editora --wait` works as git's editor.** `--wait` (`-w`) keeps the command running until the files it opened are
   closed, so `git config --global core.editor "editora --wait"` and `EDITOR="editora --wait"` work; with `--diff-ui`
   it waits for the diff window, for `git difftool`. When no editor is running, one is started and stays open.
@@ -40,6 +44,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Your own CodeLLDB remote configuration no longer gives up on a good connection.** An `lldb` configuration in
+  `launch.json` that connects with `gdb-remote` or `process connect` in its `processCreateCommands` could fail at once
+  with "Process is not valid" on a busy machine, as **Attach to Remote Program…** once did. The connection now waits
+  for the program's stop, and one made with `process connect` runs on to your breakpoints too.
+- **Stop ends a remote program debugged with CodeLLDB on a busy machine too.** CodeLLDB was closed when it took more
+  than a moment to end the program, which left the program and its `gdbserver` running. It now gets up to five seconds.
 - **The Markdown preview stays at its end while it is being updated.** When a block at the end turned out taller than
   expected just as the preview was re-rendered, the preview could jump back up from the end.
 - **Stop ends a remote program debugged with GDB.** With a program under `gdbserver`, Stop could leave both the program

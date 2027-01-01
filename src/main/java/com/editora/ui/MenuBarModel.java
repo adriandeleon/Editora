@@ -371,6 +371,7 @@ final class MenuBarModel {
                                 "edit.deleteLine",
                                 SEPARATOR,
                                 "edit.stringOps",
+                                "shell.filter",
                                 "edit.completion",
                                 "lsp.smartTypeCompletion")),
                 new MenuSpec(
