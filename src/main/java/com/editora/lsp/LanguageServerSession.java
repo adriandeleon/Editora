@@ -1564,7 +1564,9 @@ final class LanguageServerSession implements LanguageClient {
                 new org.eclipse.lsp4j.WorkspaceSymbolResolveSupportCapabilities(List.of("location.range")));
         ws.setSymbol(symbol);
         // We push watched-file events (#677) — without them a git checkout / CLI build leaves the server's
-        // project model stale until restart. Static push only (no dynamic watcher registration).
+        // project model stale until restart. Static push only, on purpose: declaring dynamic registration loses
+        // updates, as a server that registers is sent only what its globs take. terraform-ls (probed 2026-12-31)
+        // then asks for files under .terraform/ alone, and a .tf file added by git or an agent left its errors stale.
         ws.setDidChangeWatchedFiles(new DidChangeWatchedFilesCapabilities(false));
         // A file or folder renamed in the Project tree is offered to the server first: jdtls renames the class
         // with its .java file, or updates the package declarations and imports of a moved folder.

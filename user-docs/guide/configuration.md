@@ -212,6 +212,7 @@ change the same setting or entry, the one saved last wins.
 | `plugins.json` + `plugins/<id>/` | Enabled plugins and their folders |
 | `dictionary.txt` | Your added spell-check words |
 | `macros.json` | Saved keyboard macros (format version 2; an older file is converted when it is read, and its key bindings are kept) |
+| `key-rules.json` | Keys that [depend on where you are](/docs/keymaps#keys-that-depend-on-where-you-are), opened by **Keymap: Edit Key Rules** |
 | `abbreviations.json` | Your abbreviations |
 | `trusted-folders.json` | Folders you have trusted: their builds, project settings, JavaScript tools and HTTP scripts may run, and language servers may load their builds ([what trust allows](/docs/trusted-folders)) |
 | `snippets/<lang>.json`, `templates/*.json` | Your snippets and file templates |
