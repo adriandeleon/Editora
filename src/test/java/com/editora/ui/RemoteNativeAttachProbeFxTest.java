@@ -196,6 +196,39 @@ class RemoteNativeAttachProbeFxTest {
         }
     }
 
+    /** A launch.json's own connect commands, as CodeLLDB's manual has them. */
+    @Test
+    void anLldbConfigurationWithItsOwnConnectAttachesOnCodelldb(@TempDir Path dir) throws Exception {
+        String codelldb = NativeDebugProbeFxTest.assumeToolsAndCodelldb("cc", "gdbserver");
+        Program p = build(dir);
+        Server server = gdbserver(dir, p.binary());
+        Path launchJson = Files.createDirectories(p.source().getParent().resolve(".vscode"))
+                .resolve("launch.json");
+        Files.writeString(launchJson, """
+                {"configurations": [{"name": "Board", "type": "lldb", "request": "launch",
+                  "targetCreateCommands": ["target create ${workspaceFolder}/tally"],
+                  "processCreateCommands": ["process connect --plugin gdb-remote connect://127.0.0.1:%d"]}]}
+                """.formatted(server.port()));
+        FxWindowFixture fx = window(dir, p.source(), s -> s.setRustDebugPath(codelldb));
+        try {
+            Window w = Window.of(fx);
+            await("CodeLLDB found", 60, () -> call(() -> w.dap.isExternalLocated(DebugLanguages.CPP)));
+            FxTestSupport.runOnFx(() -> w.b.toggleBreakpoint(LINE));
+            LaunchJson.File parsed = LaunchJson.parse(Files.readString(launchJson));
+            FxTestSupport.runOnFx(() -> w.debug.launchJson.runLaunchConfiguration(
+                    launchJson,
+                    p.source().getParent(),
+                    parsed,
+                    parsed.configurations().getFirst(),
+                    w.b));
+            awaitStop(w, LINE);
+            stopAndAwaitEnd(w, server.process());
+        } finally {
+            server.process().destroyForcibly();
+            fx.dispose();
+        }
+    }
+
     /** GDB cannot quit while the program runs: Stop then left it and gdbserver behind. */
     @Test
     void stopEndsAProgramThatIsRunningOnGdb(@TempDir Path dir) throws Exception {

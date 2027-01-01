@@ -9,9 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **One question for all unsaved files.** Quitting, closing a window or closing several tabs with more than one unsaved
-  file now asks once, naming the files: *Save All*, *Discard All*, or *Ask About Each*. Quitting asks once for all
-  windows together.
+- **Run any shell command on the selection.** *Shell: Filter Selection Through Command…* (`M-|` in the Emacs keymap)
+  replaces each selection, or the whole file, with what a command such as `sort | uniq` or `jq .` makes of it, as one
+  undo step. *Insert Command Output…* (`M-!`) puts what a command prints at every cursor, and *Send Selection to
+  Command…* only shows it. They run where the file is, on a remote host too. A command that fails changes nothing.
 - **Keys that depend on where you are.** A key rule gives a key a command only for a language, a file name, a selection,
   several cursors, a read-only file or a debug session, such as `C-c C-c` running the file in
   Python only. **Keymap: Edit Key Rules** opens the file, and saving it applies it.
@@ -22,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   command that is still running after a second is followed as a log instead, as in `kubectl logs -f api | editora -`.
   A file that is really called `-` now opens with `editora ./-`.
 
+- **One question for all unsaved files.** Quitting, closing a window or closing several tabs with more than one unsaved
+  file now asks once, naming the files: *Save All*, *Discard All*, or *Ask About Each*. Quitting asks once for all
+  windows together.
 - **Agents can have the running app take their edits: `apply_changes`.** An agent that edited code can now ask Editora
   to make what runs from the project run it. A Java program under the debugger loads the edits; an app started from the
   Run pane or an IDE window that is behind its source is restarted, and the agent hears when it listens on its port
@@ -39,6 +43,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Your own CodeLLDB remote configuration no longer gives up on a good connection.** An `lldb` configuration in
+  `launch.json` that connects with `gdb-remote` or `process connect` in its `processCreateCommands` could fail at once
+  with "Process is not valid" on a busy machine, as **Attach to Remote Program…** once did. The connection now waits
+  for the program's stop, and one made with `process connect` runs on to your breakpoints too.
+- **Stop ends a remote program debugged with CodeLLDB on a busy machine too.** CodeLLDB was closed when it took more
+  than a moment to end the program, which left the program and its `gdbserver` running. It now gets up to five seconds.
 - **The Markdown preview stays at its end while it is being updated.** When a block at the end turned out taller than
   expected just as the preview was re-rendered, the preview could jump back up from the end.
 - **Stop ends a remote program debugged with GDB.** With a program under `gdbserver`, Stop could leave both the program
