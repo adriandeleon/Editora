@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Keys that depend on where you are.** A key rule gives a key a command only for a language, a file name, a selection,
+  several cursors, a read-only file or a debug session, such as `C-c C-c` running the file in
+  Python only. **Keymap: Edit Key Rules** opens the file, and saving it applies it.
 - **`editora --wait` works as git's editor.** `--wait` (`-w`) keeps the command running until the files it opened are
   closed, so `git config --global core.editor "editora --wait"` and `EDITOR="editora --wait"` work; with `--diff-ui`
   it waits for the diff window, for `git difftool`. When no editor is running, one is started and stays open.
@@ -27,15 +30,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it again the same way. A server that reloads itself, such as Vite, `next dev` or Uvicorn with `--reload`, gets no such
   line.
 
+- **Write the message of squashed commits in the Interactive Rebase form.** Select a commit marked Squash, or the one it
+  goes into, and the box below holds their messages put together, ready to edit. Before, a squash always kept both
+  messages as they were, and changing them took a second rebase or an amend.
+
 ### Fixed
 
-- **Agents no longer fill your Projects list with worktrees.** When an agent opened a file through Editora's MCP server,
-  its repository was added to the list for good, also a linked Git worktree or a clone in the temporary folder that the
-  agent removed afterwards. Those now open in a window of their own without being listed, and go when it closes. Your
-  own repositories are listed as before.
+- **The Markdown preview stays at its end while it is being updated.** When a block at the end turned out taller than
+  expected just as the preview was re-rendered, the preview could jump back up from the end.
 - **Stop ends a remote program debugged with GDB.** With a program under `gdbserver`, Stop could leave both the program
   and the server running: always when the program was running rather than paused, and now and then at a breakpoint on a
-  busy machine. Editora now pauses the program first and lets GDB end it before closing GDB. A program that `gdbserver`
+  busy machine. Editora now pauses the program first and lets GDB end it before closing GDB, also when you press Stop
+  right after Continue. A program that `gdbserver`
   had attached to (`--attach`) is let go and runs on.
 - **Clearing a breakpoint and pressing Continue no longer ends an Electron app.** With the breakpoint on a `return`,
   the app could die on the spot with exit code 133: vscode-js-debug resumed it before it removed the breakpoint, which
@@ -45,6 +51,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Editora's own tools were loaded into the program. Files changed by Claude Code, Codex, OpenCode or a shell command
   were not, so the agent went on debugging the old code and nothing said so. An edit made while an earlier one was
   still being loaded was also left out.
+- **Agents no longer fill your Projects list with worktrees.** When an agent opened a file through Editora's MCP server,
+  its repository was added to the list for good, also a linked Git worktree or a clone in the temporary folder that the
+  agent removed afterwards. Those now open in a window of their own without being listed, and go when it closes. Your
+  own repositories are listed as before.
 - **The ADE sees what a turn changed in a folder reached through a link.** In a project opened through a symbolic
   link (or under one, as `/var` is on macOS), a file an agent changed with a command was missing from the turn's
   **Diff** and from **Rewind**, because Git names the folder by its real path and the two were compared as text.
