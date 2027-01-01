@@ -54,6 +54,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it again the same way. A server that reloads itself, such as Vite, `next dev` or Uvicorn with `--reload`, gets no such
   line.
 
+- **A counter for keyboard macros.** **Macro: Insert Counter** types a number and counts on, so each replay writes the
+  next one; **Macro: Set Counter…** chooses the start, the step and leading zeros (`001`, `10 +10`). With several cursors
+  each gets its own number. `C-x C-k C-i` and `C-x C-k C-c` in the Emacs keymap.
 - **Write the message of squashed commits in the Interactive Rebase form.** Select a commit marked Squash, or the one it
   goes into, and the box below holds their messages put together, ready to edit. Before, a squash always kept both
   messages as they were, and changing them took a second rebase or an amend.

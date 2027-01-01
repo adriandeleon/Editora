@@ -146,6 +146,79 @@ class MacroSavedFxTest {
         });
     }
 
+    /** Records {@code item}, the counter and a line break, which leaves the recording's own pass in the text. */
+    private void recordNumberedItem() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            CodeArea area = buffer.getArea();
+            area.requestFocus();
+            registry.run("macro.startRecording");
+            area.fireEvent(new KeyEvent(KeyEvent.KEY_TYPED, "n", "", KeyCode.UNDEFINED, false, false, false, false));
+            service.keySeen(); // the press of the command's own key
+            registry.run("macro.insertCounter");
+            area.fireEvent(new KeyEvent(KeyEvent.KEY_TYPED, ";", "", KeyCode.UNDEFINED, false, false, false, false));
+            registry.run("macro.stopRecording");
+        });
+        settle();
+    }
+
+    @Test
+    void eachReplayInsertsTheNextNumberAndANewRecordingStartsAgain() throws Exception {
+        run("macro.setCounter");
+        FxPrompts.submit(fx.controller, "08 +2", tr("dialog.ok"));
+        assertEquals(tr("status.macro.counterSet", "08 +2"), status());
+        recordNumberedItem();
+        assertEquals("n08;", text());
+        run("macro.replayLast");
+        settle();
+        run("macro.replayLast");
+        settle();
+        assertEquals("n08;n10;n12;", text());
+        recordNumberedItem();
+        assertEquals("n08;n10;n12;n08;", text(), "a recording starts the counter again");
+    }
+
+    @Test
+    void setCounterRefusesWhatIsNotANumberAndIsNotRecorded() throws Exception {
+        run("macro.startRecording");
+        run("macro.setCounter");
+        FxPrompts.submit(fx.controller, "ten", tr("dialog.ok"));
+        assertEquals(tr("palette.macro.counterInvalid"), FxPrompts.error(fx.controller));
+        FxPrompts.submit(fx.controller, "1", tr("dialog.ok"));
+        run("macro.insertCounter");
+        run("macro.stopRecording");
+        settle();
+        run("macro.replayLast");
+        settle();
+        assertEquals("12", text(), "the replay counts on: setting the counter is not a step");
+    }
+
+    @Test
+    void severalCaretsGetTheirOwnNumbersFromTheTopDown() throws Exception {
+        run("macro.setCounter");
+        FxPrompts.submit(fx.controller, "1", tr("dialog.ok"));
+        FxTestSupport.runOnFx(() -> {
+            buffer.setContent("x\nx\nx");
+            buffer.getArea().requestFocus();
+            buffer.placeOccurrenceCarets(List.of(new int[] {0, 1}, new int[] {2, 3}, new int[] {4, 5}), 4);
+            registry.run("macro.insertCounter");
+        });
+        assertEquals("1\n2\n3", text());
+        FxTestSupport.runOnFx(() -> buffer.getArea().undo());
+        assertEquals("x\nx\nx", text(), "one undo step");
+    }
+
+    @Test
+    void theCounterNeedsAnEditableFile() throws Exception {
+        FxTestSupport.runOnFx(() -> buffer.setReadOnly(true));
+        try {
+            run("macro.insertCounter");
+            assertEquals(tr("status.macro.counterCannotInsert"), status());
+            assertEquals("", text());
+        } finally {
+            FxTestSupport.runOnFx(() -> buffer.setReadOnly(false));
+        }
+    }
+
     @Test
     void everyCommandSaysSoWhenThereIsNothingToActOn() throws Exception {
         forgetLastMacro();
