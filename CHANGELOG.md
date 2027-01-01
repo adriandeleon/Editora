@@ -93,6 +93,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Editora's own tools were loaded into the program. Files changed by Claude Code, Codex, OpenCode or a shell command
   were not, so the agent went on debugging the old code and nothing said so. An edit made while an earlier one was
   still being loaded was also left out.
+- **Agents no longer fill your Projects list with worktrees.** When an agent opened a file through Editora's MCP server,
+  its repository was added to the list for good, also a linked Git worktree or a clone in the temporary folder that the
+  agent removed afterwards. Those now open in a window of their own without being listed, and go when it closes. Your
+  own repositories are listed as before.
 - **The ADE sees what a turn changed in a folder reached through a link.** In a project opened through a symbolic
   link (or under one, as `/var` is on macOS), a file an agent changed with a command was missing from the turn's
   **Diff** and from **Rewind**, because Git names the folder by its real path and the two were compared as text.

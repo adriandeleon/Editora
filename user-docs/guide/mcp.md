@@ -358,6 +358,11 @@ same for a file no window has, before it writes the comment. Reviewing a branch
 checked out in another worktree just works. With Projects turned off, the file
 opens in the server's window instead.
 
+A **linked Git worktree**, or a repository in the system's temporary folder, is
+opened without being added to your Projects list, since agents make and remove
+those as they work. Its window does not come back at the next launch. Open it
+yourself with **Open Folder** to keep it in the list.
+
 Opening a repository this way trusts nothing: its language servers, build and
 run configurations wait for your trust as for any folder you open. `open_file`
 refuses a file in **no Git repository and no open project** (such as a file

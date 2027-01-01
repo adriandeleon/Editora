@@ -377,7 +377,7 @@ final class AdeRunningApps {
     }
 
     /** Whether {@code dir} is a linked worktree's top: its {@code .git} is a file pointing into {@code worktrees/}. */
-    private static boolean worktreeRoot(Path dir) {
+    static boolean worktreeRoot(Path dir) {
         Path git = dir.resolve(".git");
         if (!Files.isRegularFile(git)) {
             return false;

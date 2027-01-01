@@ -78,6 +78,34 @@ class McpAccessBoundaryFxTest {
         }
     }
 
+    /**
+     * Regression (GIT-9): each worktree an agent opened a file in stayed in the Projects list, also once the agent had
+     * removed it. Its window has a project of its own, which goes when the window closes.
+     */
+    @Test
+    void aThrowawayCheckoutOpensInItsOwnWindowWithoutBeingListed() throws Exception {
+        try (AsyncTestScope async = new AsyncTestScope()) {
+            FxWindowFixture fx = fixture(async);
+            Path tree = Files.createDirectories(work.resolve("agent-tree")).toRealPath();
+            Files.writeString(tree.resolve(".git"), "gitdir: " + work.resolve("repo/.git/worktrees/agent-tree") + "\n");
+            Path file = Files.writeString(tree.resolve("a.txt"), "a\n");
+
+            assertNull(WindowMcpSupport.router(fx.controller).openFile(file.toString(), 0, 0));
+
+            MainController window = FxTestSupport.callOnFx(() -> fx.windowManager.liveControllers().stream()
+                    .filter(c -> tree.equals(c.windowProjectRoot()))
+                    .findFirst()
+                    .orElse(null));
+            assertNotNull(window, "a window of its own");
+            WindowMcpBridgeFxTest.awaitLoaded(async, window, file);
+            FxTestSupport.runOnFx(() -> {
+                assertEquals(List.of(), fx.shared.projects().list(), "not in the Projects list");
+                assertTrue(fx.windowManager.requestClose(window));
+                assertNull(fx.shared.projects().find(tree), "gone with its window");
+            });
+        }
+    }
+
     @Test
     void aLinkInsideTheProjectDoesNotLeadOutOfIt() throws Exception {
         try (AsyncTestScope async = new AsyncTestScope()) {
