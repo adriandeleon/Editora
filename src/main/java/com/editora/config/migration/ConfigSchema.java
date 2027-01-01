@@ -592,7 +592,10 @@ public enum ConfigSchema {
                     // v223→224: + syncMacros (off) — settings sync carries the named keyboard macros. Additive: absent
                     // is
                     // off, so a computer that already syncs does not start sending recorded text by itself.
-                    Map.entry(223, (Migration) ConfigMigrations::identity)),
+                    Map.entry(223, (Migration) ConfigMigrations::identity),
+                    // v224→225: + savedUndoHistory (off) — undo works again when a saved file is reopened. Additive:
+                    // absent is off, so nobody starts keeping deleted text on disk unasked.
+                    Map.entry(224, (Migration) ConfigMigrations::identity)),
             // Keys that first appear in a settings file of the given version. Each one sits just after a
             // step that is not safe to repeat (v49→50 TODO keywords, v77→78 AI key split, v80→81 keybinding
             // split, v88→89 Projects on, v100→101 Recent in the toolbar), so a current-shape file without

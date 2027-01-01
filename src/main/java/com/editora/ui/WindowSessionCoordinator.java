@@ -506,8 +506,7 @@ final class WindowSessionCoordinator {
         }
         Path file = placeholder.path();
         try {
-            FileWorkflowCoordinator.PreparedLoad load =
-                    host.fileWorkflows().prepareLoad(file, true).preparedFor(buffer);
+            FileWorkflowCoordinator.PreparedLoad load = host.fileWorkflows().prepareLoadFor(buffer, file, true);
             EditorBuffer loaded = applySessionLoad(placeholder.entry(), buffer, load);
             maybeFinishRestore();
             return loaded;
@@ -956,8 +955,7 @@ final class WindowSessionCoordinator {
         host.fileWorkflows().fileLoadExecutor.execute(() -> {
             try {
                 // Paragraphs split on the read worker too: the FX thread is left with the document swap.
-                FileWorkflowCoordinator.PreparedLoad load =
-                        host.fileWorkflows().prepareLoad(file, true).preparedFor(buffer);
+                FileWorkflowCoordinator.PreparedLoad load = host.fileWorkflows().prepareLoadFor(buffer, file, true);
                 Platform.runLater(() -> {
                     if (buffer.isDisposed() || host.fileWorkflows().isShutdown()) {
                         // Closed while its read was running. Applying the text would revive a dead buffer

@@ -410,6 +410,7 @@ public class SettingsWindow {
     private CheckBox updateCheckCheck;
     private CheckBox localHistoryCheck;
     private CheckBox crashRecoveryCheck;
+    private CheckBox savedUndoHistoryCheck;
     private Spinner<Integer> historyMaxPerFileSpinner;
     private Spinner<Integer> historyMaxAgeSpinner;
     private Spinner<Integer> historyMaxTotalSpinner;
@@ -1507,6 +1508,12 @@ public class SettingsWindow {
         });
 
         crashRecoveryCheck = viewCheck(tr("settings.crashRecovery"), Settings::setCrashRecovery);
+        savedUndoHistoryCheck = viewCheck(tr("settings.savedUndoHistory"), (s, on) -> {
+            if (s.isSavedUndoHistory() != on) {
+                s.setSavedUndoHistory(on);
+                FileWorkflowCoordinator.savedUndoChanged(config.shared(), on);
+            }
+        });
         localHistoryCheck = new CheckBox(tr("settings.enableLocalHistory"));
         historyMaxPerFileSpinner = historySpinner(1, Settings.MAX_HISTORY_PER_FILE, 50, Settings::setHistoryMaxPerFile);
         historyMaxAgeSpinner = historySpinner(0, Settings.MAX_HISTORY_AGE_DAYS, 30, Settings::setHistoryMaxAgeDays);
@@ -2731,6 +2738,12 @@ public class SettingsWindow {
                 crashRecoveryCheck,
                 tr("settings.crashRecovery.note"),
                 "crash recovery unsaved edits restore backup hot exit power loss kill");
+        checkRow(
+                features,
+                Category.WORKSPACE,
+                savedUndoHistoryCheck,
+                tr("settings.savedUndoHistory.note"),
+                "undo history keep persistent undofile reopen redo");
         Card startup = card(p, tr("settings.section.startup"));
         controlRow(
                 startup,
@@ -4840,6 +4853,7 @@ public class SettingsWindow {
             updateCheckCheck.setSelected(settings.isUpdateCheck());
             localHistoryCheck.setSelected(settings.isLocalHistory());
             crashRecoveryCheck.setSelected(settings.isCrashRecovery());
+            savedUndoHistoryCheck.setSelected(settings.isSavedUndoHistory());
             historyMaxPerFileSpinner.getValueFactory().setValue(settings.getHistoryMaxPerFile());
             historyMaxAgeSpinner.getValueFactory().setValue(settings.getHistoryMaxAgeDays());
             historyMaxTotalSpinner.getValueFactory().setValue(settings.getHistoryMaxTotalMb());

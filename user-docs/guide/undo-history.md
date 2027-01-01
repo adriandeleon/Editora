@@ -30,6 +30,31 @@ more than 64 million characters of text. Over that, the document edited least re
 oldest steps first, and every document keeps at least its latest step. Closing
 a tab releases its undo steps at once.
 
+## Undo after reopening a file
+
+Closing a file ends its undo history, unless you turn on **Keep undo history when
+a file is closed** in **Settings → Workspace** (or run
+`view.toggleSavedUndoHistory`, **View: Toggle Kept Undo History**). Then each
+save also keeps the file's undo and redo steps, and when you open the file again,
+in this run or a later one, **Undo** goes on from where you were.
+
+It is **off by default**, because the steps hold text you deleted. They are kept
+unencrypted in the `undo/` folder of the [config folder](/docs/configuration),
+readable only by your user account where the platform supports that, and
+**Export Configuration…** leaves them out. Turning the setting off deletes them.
+
+- The steps are used only when the file still has exactly the text you saved. A
+  file changed by anything else, such as a Git checkout or another editor, opens
+  without undo.
+- Undoing after you reopen a file marks it as modified, as usual; nothing is
+  written until you save.
+- [Encrypted files](/docs/encrypted-files), remote files, files saved while
+  narrowed, and files that open in large-file mode are left out.
+- For each file, the steps nearest to what you saved are kept, up to 4 million
+  characters of text. Steps of files you have not saved for 90 days are removed.
+
+The checkpoints of the Undo History panel always end with the tab.
+
 ## The popup (recommended)
 
 `undoHistory.jump` (`M-g v` in the Emacs keymap) opens the active buffer's checkpoints as a
@@ -69,7 +94,7 @@ applied** and the status bar says why.
 
 ## Crash recovery
 
-Undo steps and checkpoints live in memory. To protect unsaved text against a
+To protect unsaved text against a
 crash, Editora also keeps a **recovery copy** on disk of every tab that has
 unsaved changes, untitled buffers included, in every window. The copies are in
 the `recovery/` folder of the [config folder](/docs/configuration).

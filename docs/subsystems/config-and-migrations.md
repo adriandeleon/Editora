@@ -43,6 +43,7 @@ Two serialization formats, chosen per file:
 | `snippets/<language>.json` | JSONC | (`SnippetManager`, per window) | User snippets; versioned by a `schemaVersion` member beside the snippets (`SnippetManager.SCHEMA_VERSION`), not a `ConfigSchema` store. |
 | `templates/<id>.json` | JSON | (`TemplateRegistry`, per window) | User templates; versioned by `schemaVersion` (`TemplateRegistry.SCHEMA_VERSION`), not a `ConfigSchema` store. |
 | `sync/repo/`, `sync/backups/` | git clone, copies | — | [Settings sync](settings-sync.md): its clone of the user's repository, and copies of files a sync replaced. Not configuration; left out of the export. |
+| `undo/<hash of path>.undo` | own format, gzip | `UndoSteps` | The undo steps around a file's saved text, used only for exactly that text (`SavedUndoStore`); only with `savedUndoHistory` on. |
 | `recovery/<session>/<buffer>.rec` | own format | `RecoveryRecord` | Unsaved buffer text for [crash recovery](crash-recovery.md); unversioned, per process. |
 
 On first launch after the format change, `SharedConfig.loadSettings()` converts a legacy

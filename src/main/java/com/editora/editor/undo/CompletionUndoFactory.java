@@ -370,6 +370,33 @@ public final class CompletionUndoFactory implements UndoManagerFactory {
             spanEntry = null;
             spanOwned = false;
             delegate.forgetHistory();
+            List<C> seed = seeded;
+            seeded = null;
+            if (seed != null) {
+                seed.forEach(delegate::push);
+                for (int i = Math.min(seedRedo, delegate.size()); i > 0; i--) {
+                    delegate.prev();
+                }
+            }
+        }
+
+        /** What the next {@link #forgetHistory} puts in the emptied queue; then UndoFX re-reads it as after any. */
+        private @Nullable List<C> seeded;
+
+        private int seedRedo;
+
+        @SuppressWarnings("unchecked")
+        void seed(List<?> entries, int redo) {
+            seeded = (List<C>) entries;
+            seedRedo = redo;
+        }
+
+        List<C> changes() {
+            return delegate.changes();
+        }
+
+        int position() {
+            return delegate.position();
         }
 
         // --- spans: a run of edits kept as ONE entry (a macro replay) -----------------------------

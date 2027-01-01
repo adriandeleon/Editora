@@ -63,6 +63,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Write the message of squashed commits in the Interactive Rebase form.** Select a commit marked Squash, or the one it
   goes into, and the box below holds their messages put together, ready to edit. Before, a squash always kept both
   messages as they were, and changing them took a second rebase or an amend.
+- **Undo can outlive closing a file.** With **Settings → Workspace → Keep undo history when a file is closed** on, undo
+  and redo go on where they were when you reopen a saved file, also after a restart. Off by default, because the history
+  holds text you deleted; encrypted and remote files are left out.
 
 ### Fixed
 
@@ -110,6 +113,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sight, a hunk's Keep, Undo and Comment and a file's Keep, Undo, History and Mark as Reviewed were at the right end of
   that line, off the pane. They now stay in place while the code scrolls sideways, a long file path is cut before
   they are, and in a very narrow pane a file's buttons go on a line under its path.
+- **Export Configuration leaves out unsaved text.** The archive included the crash-recovery copies of files with unsaved
+  changes.
 - **A wide badge no longer covers its icon on the ADE's rail.** The Plan button's *2/4*, and any count of more than one
   digit, sits under the icon instead of over it. The rail is a little wider, so *10/12* fits on it too.
 

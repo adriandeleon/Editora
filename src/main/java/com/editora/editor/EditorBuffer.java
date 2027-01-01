@@ -52,6 +52,7 @@ import com.editora.editops.Indenter;
 import com.editora.editops.LineEndings;
 import com.editora.editops.MarkRing;
 import com.editora.editops.MultiTab;
+import com.editora.editops.UndoSteps;
 import com.editora.editops.WholeDocumentEdit;
 import com.editora.editor.completion.BufferCompletion;
 import com.editora.editor.completion.CompletionEditTracker;
@@ -2764,6 +2765,12 @@ public class EditorBuffer implements TabContent {
 
     public boolean lineCommand(LineCommand command) {
         return caretOps.lineCommand(command);
+    }
+
+    /** The undo and redo steps around the whole document's text, or null when there are none to keep (see {@code stepsOf}). */
+    public @Nullable UndoSteps undoSteps() {
+        // Narrowed or filtered, the steps belong to the part that shows, not to the file's text.
+        return isNarrowed() || logView.filtered() ? null : CompletionUndoManager.stepsOf(area);
     }
 
     public boolean completeStatement() {

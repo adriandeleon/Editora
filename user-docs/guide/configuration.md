@@ -235,6 +235,7 @@ They are created only when needed.
 
 | Path | Holds |
 | --- | --- |
+| `undo/` | The undo steps of saved files, when [kept undo history](/docs/undo-history#undo-after-reopening-a-file) is on |
 | `recovery/` | The text of tabs with unsaved changes, for [crash recovery](/docs/undo-history#crash-recovery). Removed as you save or close |
 | `save-backups/` | The previous contents of a file that is being overwritten in place, until that save finishes. One left by an interrupted save is offered at the next launch |
 | `line-ending-originals/` | The original bytes of the last 30 files whose [mixed line endings](/docs/editorconfig#files-with-mixed-line-endings) a save rewrote |
@@ -548,7 +549,7 @@ copy back, provided the file left in its place still holds only defaults.
   A password or token in the [Settings sync](/docs/settings-sync) repository URL
   is always removed from the export. Runtime files are never included:
   downloaded language servers and debug adapters, the installed ShellCheck and
-  shfmt, the Typst CLI, `jdtls` workspaces, the `sync/` folder, the lock files,
+  shfmt, the Typst CLI, `jdtls` workspaces, the `sync/`, `undo/` and `recovery/` folders, the lock files,
   the MCP endpoint file with its live token, and the session log.
 - **Reset to Defaults** (the window's footer, or Settings → Advanced) asks
   first, and **Cancel** is the default button. The dialog lists what is reset

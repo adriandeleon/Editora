@@ -404,7 +404,7 @@ public final class RecoveryStore implements AutoCloseable {
     }
 
     /** Recovery copies hold document text, which may come from a file only its owner can read. */
-    private static void createPrivateDirectory(Path dir) throws IOException {
+    static void createPrivateDirectory(Path dir) throws IOException {
         if (Files.isDirectory(dir)) {
             return;
         }

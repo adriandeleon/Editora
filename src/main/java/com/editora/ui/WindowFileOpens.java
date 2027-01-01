@@ -51,8 +51,7 @@ final class WindowFileOpens {
         try {
             EditorBuffer buffer = new EditorBuffer();
             buffer.setPath(target);
-            FileWorkflowCoordinator.PreparedLoad load =
-                    mc.fileWorkflows.prepareLoad(target, false).preparedFor(buffer);
+            FileWorkflowCoordinator.PreparedLoad load = mc.fileWorkflows.prepareLoadFor(buffer, target, false);
             mc.fileWorkflows.applyPreparedLoad(buffer, load);
             mc.fileWorkflows.notePerfContentLoaded(buffer);
             return attachBackground(buffer, load.editorConfig());
@@ -95,8 +94,7 @@ final class WindowFileOpens {
         buffer.setPath(target);
         mc.fileWorkflows.fileLoadExecutor.execute(() -> {
             try {
-                FileWorkflowCoordinator.PreparedLoad load =
-                        mc.fileWorkflows.prepareLoad(target, false).preparedFor(buffer);
+                FileWorkflowCoordinator.PreparedLoad load = mc.fileWorkflows.prepareLoadFor(buffer, target, false);
                 Platform.runLater(() -> {
                     if (mc.sessionClosed || load.binary()) { // never attach a buffer to a disposed window
                         buffer.dispose();

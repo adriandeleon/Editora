@@ -7,6 +7,7 @@ import java.util.List;
 
 import com.editora.editops.LineEndings;
 import com.editora.editops.TextFingerprint;
+import com.editora.editops.UndoSteps;
 import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.model.ReadOnlyStyledDocument;
 import org.fxmisc.richtext.model.ReadOnlyStyledDocumentBuilder;
@@ -28,13 +29,15 @@ import org.jspecify.annotations.Nullable;
  * @param document the prepared paragraphs, or null to let the area split {@link #text} itself
  * @param textFingerprint the {@link TextFingerprint} of {@link #text}, or null when not computed ahead; the
  *     saved baseline keeps it once the buffer is edited, and computes it then if it was not supplied
+ * @param undo the undo steps kept for exactly this text, or null
  */
 public record InitialDocument(
         String text,
         String lineEnding,
         boolean mixedLineEndings,
         @Nullable ReadOnlyStyledDocument<Collection<String>, String, Collection<String>> document,
-        @Nullable String textFingerprint) {
+        @Nullable String textFingerprint,
+        @Nullable UndoSteps undo) {
 
     /** A paragraph wider than this is installed as several style segments (see {@link #segmented}). */
     static final int LONG_LINE_SEGMENT_CHARS = 4 * 1024;
@@ -54,14 +57,19 @@ public record InitialDocument(
             String lineEnding,
             boolean mixedLineEndings,
             @Nullable ReadOnlyStyledDocument<Collection<String>, String, Collection<String>> document) {
-        this(text, lineEnding, mixedLineEndings, document, null);
+        this(text, lineEnding, mixedLineEndings, document, null, null);
     }
 
     /** This load with its text's fingerprint computed — on the read worker, where this is meant to be called. */
     public InitialDocument fingerprinted() {
         return textFingerprint != null
                 ? this
-                : new InitialDocument(text, lineEnding, mixedLineEndings, document, TextFingerprint.of(text));
+                : new InitialDocument(text, lineEnding, mixedLineEndings, document, TextFingerprint.of(text), undo);
+    }
+
+    /** This load with the undo steps that were kept for its text. */
+    public InitialDocument withUndo(UndoSteps steps) {
+        return new InitialDocument(text, lineEnding, mixedLineEndings, document, textFingerprint, steps);
     }
 
     /**
