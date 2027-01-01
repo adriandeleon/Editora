@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Settings sync can carry your keyboard macros.** **Settings → Sync → Macros** keeps the macros you named the same on
+  every computer. It is off until you turn it on, because a macro holds the text typed while it was recorded; the unnamed
+  last recording is never synced.
 - **`editora --wait` works as git's editor.** `--wait` (`-w`) keeps the command running until the files it opened are
   closed, so `git config --global core.editor "editora --wait"` and `EDITOR="editora --wait"` work; with `--diff-ui`
   it waits for the diff window, for `git difftool`. When no editor is running, one is started and stays open.
@@ -29,6 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Turning a kind of data on in Settings Sync no longer deletes it.** A kind that was switched off while another computer
+  sent changes looked emptied here when it was switched on again, and was removed from the repository and every computer.
 - **Stop ends a remote program debugged with GDB.** With a program under `gdbserver`, Stop could leave both the program
   and the server running: always when the program was running rather than paused, and now and then at a breakpoint on a
   busy machine. Editora now pauses the program first and lets GDB end it before closing GDB. A program that `gdbserver`

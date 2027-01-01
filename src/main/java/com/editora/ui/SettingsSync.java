@@ -217,7 +217,7 @@ final class SettingsSync {
         }
     }
 
-    /** The user changed a snippet, an abbreviation, a template, a dictionary word or a key binding: sync soon. */
+    /** The user changed a snippet, an abbreviation, a template, a dictionary word, a key binding or a macro: sync soon. */
     void markDirty() {
         if (!applying && active() && shared.getSettings().isSyncAuto()) {
             dirty.playFromStart();
@@ -288,6 +288,9 @@ final class SettingsSync {
         }
         if (s.isSyncKeybindings()) {
             out.add(SyncCategory.KEYBINDINGS);
+        }
+        if (s.isSyncMacros()) {
+            out.add(SyncCategory.MACROS);
         }
         return out;
     }
@@ -626,6 +629,9 @@ final class SettingsSync {
         if (changed.contains(SyncCategory.KEYBINDINGS)) {
             windows.reloadSharedKeymap(); // every window, and the Keymaps page of every open Settings window
         }
+        if (changed.contains(SyncCategory.MACROS)) {
+            shared.reloadMacros(windows::registerSavedMacros);
+        }
     }
 
     // --- words ---------------------------------------------------------------------------------------------
@@ -682,6 +688,7 @@ final class SettingsSync {
                 case TEMPLATES -> tr("settings.sync.templates");
                 case DICTIONARY -> tr("settings.sync.dictionary");
                 case KEYBINDINGS -> tr("settings.sync.keybindings");
+                case MACROS -> tr("settings.sync.macros");
             };
         } catch (IllegalArgumentException e) {
             return name;

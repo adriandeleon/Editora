@@ -145,6 +145,7 @@ class SettingsSyncTextTest {
         assertEquals(tr("settings.sync.templates"), SettingsSync.categoryName("TEMPLATES"));
         assertEquals(tr("settings.sync.dictionary"), SettingsSync.categoryName("DICTIONARY"));
         assertEquals(tr("settings.sync.keybindings"), SettingsSync.categoryName("KEYBINDINGS"));
+        assertEquals(tr("settings.sync.macros"), SettingsSync.categoryName("MACROS"));
         assertEquals("SOMETHING_NEWER", SettingsSync.categoryName("SOMETHING_NEWER"), "an unknown one by its name");
     }
 }

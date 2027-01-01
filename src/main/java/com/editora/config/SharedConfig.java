@@ -1566,6 +1566,23 @@ public class SharedConfig {
         macroStore.sanitize(); // a hand-edited file may hold a null list or null entries
     }
 
+    /**
+     * Re-reads {@code macros.json} after settings sync replaced it: on the config writer's thread, after the writes
+     * queued before it (PERF-01, Pauta 6.2.0); the store is replaced and {@code then} run on the FX thread.
+     */
+    public void reloadMacros(Runnable then) {
+        writer.run(() -> {
+            MacroStore read = read(getMacrosFile(), new MacroStore(), ConfigSchema.MACROS);
+            MacroStore store = read == null ? new MacroStore() : read;
+            store.sanitize();
+            fxThread.execute(() -> {
+                macroStore = store;
+                then.run();
+            });
+        });
+        settleUnlessFx();
+    }
+
     public void saveMacros() {
         writeStore(getMacrosFile(), macroStore, ConfigSchema.MACROS);
     }

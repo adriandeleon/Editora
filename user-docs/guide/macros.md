@@ -108,6 +108,10 @@ key bindings are kept.
 ## Notes
 
 The recording hooks are inert when you're not recording, so there's no idle
-cost. Macros are not part of [settings sync](/docs/settings-sync). Their key
-bindings are synced with your other shortcuts, but on a computer that does not
-have the macro the shortcut does nothing.
+cost.
+
+[Settings sync](/docs/settings-sync#macros) keeps the macros you named the same on
+every computer once you turn on **Settings → Sync → Macros**. It is off by default,
+because a macro holds the text you typed while you recorded it. Their key bindings
+are synced with your other shortcuts; on a computer that does not have the macro,
+the shortcut does nothing.

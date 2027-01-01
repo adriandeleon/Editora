@@ -3278,8 +3278,16 @@ public class WindowManager {
         });
     }
 
-    /** Re-registers the synthetic {@code macro.run.*} commands in every window after the saved set changed. */
+    /** A window saved, renamed or deleted a macro: every window follows, and settings sync sends it soon. */
     public void broadcastMacrosChanged() {
+        if (shared.getSettings().isSyncMacros()) {
+            settingsSync.markDirty();
+        }
+        registerSavedMacros();
+    }
+
+    /** Re-registers the synthetic {@code macro.run.*} commands in every window after the saved set changed. */
+    void registerSavedMacros() {
         for (Holder h : new ArrayList<>(windows)) {
             h.controller.refreshSavedMacroCommands();
         }

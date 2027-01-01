@@ -119,6 +119,41 @@ class SyncEngineTest {
         }
     }
 
+    private static String macro(String id, String name, String typed) {
+        return "{\"id\":\"" + id + "\",\"name\":\"" + name + "\",\"steps\":[{\"kind\":\"text\",\"value\":\"" + typed
+                + "\"}]}";
+    }
+
+    private static String macros(String lastId, String... macros) {
+        return "{\"schemaVersion\":2,\"macros\":[" + String.join(",", macros) + "],\"lastId\":\"" + lastId + "\"}";
+    }
+
+    @Test
+    void namedMacrosTravelAndEachComputersLastRecordingStaysThere() throws Exception {
+        a.write(
+                "macros.json",
+                macros("unnamed-macro", macro("sign", "Sign", "A"), macro("unnamed-macro", "", "secretA")));
+        b.write("macros.json", macros("unnamed-macro", macro("unnamed-macro", "", "secretB")));
+        assertOk(a.sync());
+        assertOk(b.sync());
+        String onB = b.read("macros.json");
+        assertTrue(onB.contains("\"Sign\"") && onB.contains("secretB"), onB);
+        assertFalse(onB.contains("secretA"), onB);
+        assertFalse(git(remote, "show", "main:macros.json").contains("secret"), "never in the repository");
+
+        SyncReport again = b.sync();
+        assertOk(again);
+        assertFalse(again.changedAnything(), "the recording here is not a change");
+
+        // The macro is deleted on one computer: the other loses it and still keeps its recording.
+        a.write("macros.json", macros("unnamed-macro", macro("unnamed-macro", "", "secretA2")));
+        assertOk(a.sync());
+        assertOk(b.sync());
+        onB = b.read("macros.json");
+        assertFalse(onB.contains("\"Sign\""), onB);
+        assertTrue(onB.contains("secretB"), onB);
+    }
+
     @Test
     void theFirstMachineFillsAnEmptyRepositoryAndTheSecondReceivesIt() throws Exception {
         a.write("dictionary.txt", "editora\nzim\n");
@@ -343,6 +378,37 @@ class SyncEngineTest {
         assertEquals("private\n", b.read("dictionary.txt"));
         assertEquals("one\n", git(remote, "show", "main:dictionary.txt"));
         assertEquals(snippet("main", "psvm"), b.read("snippets/java.json"));
+    }
+
+    /** Switched on again, a category used to look emptied here, and its data was deleted from every computer. */
+    @Test
+    void aCategorySwitchedOnLaterReceivesWhatTheOthersSent() throws Exception {
+        Set<SyncCategory> some = EnumSet.of(SyncCategory.SNIPPETS);
+        b.write("snippets/java.json", snippet("main", "psvm"));
+        assertOk(b.sync(some, false));
+        a.write("dictionary.txt", "one\ntwo\n");
+        a.write("macros.json", macros("", macro("sign", "Sign", "A")));
+        assertOk(a.sync());
+        assertOk(b.sync(some, false));
+
+        SyncReport report = b.sync();
+        assertOk(report);
+        assertTrue(report.sent().isEmpty(), report.sent().toString());
+        assertEquals("one\ntwo\n", b.read("dictionary.txt"));
+        assertTrue(b.read("macros.json").contains("Sign"));
+        assertEquals("one\ntwo\n", git(remote, "show", "main:dictionary.txt"));
+
+        // Off again while the other computer changes it, then on: nothing of either side is lost.
+        assertOk(b.sync(some, false));
+        a.write("dictionary.txt", "one\ntwo\nthree\n");
+        assertOk(a.sync());
+        assertOk(b.sync(some, false));
+        assertOk(b.sync());
+        assertEquals("one\nthree\ntwo\n", b.read("dictionary.txt"));
+        // And once it is covered, a removal here is a removal again.
+        b.write("dictionary.txt", "one\ntwo\n");
+        assertOk(b.sync());
+        assertEquals("one\ntwo\n", git(remote, "show", "main:dictionary.txt"));
     }
 
     @Test

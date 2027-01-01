@@ -30,7 +30,7 @@ import org.jspecify.annotations.Nullable;
  * ({@code mine}) and what the repository holds ({@code theirs}). Pure.
  *
  * <p>The merge unit is the entry — one snippet, one abbreviation, one template, one dictionary word, one key
- * binding — so two machines that each added or removed different entries of the same file both keep their
+ * binding, one macro — so two machines that each added or removed different entries of the same file both keep their
  * work. An entry changed differently on both sides is a conflict and this machine's version wins; the other
  * version stays in the repository's history. When only one side changed the file, that side's text is taken
  * whole, which keeps a snippet file's comments.
@@ -130,6 +130,16 @@ public final class SyncMerge {
         } catch (IOException e) {
             b = Parsed.ABSENT; // nothing to compare with: both sides look new, nothing is removed
         }
+        if (category == SyncCategory.MACROS) {
+            try {
+                Map<String, String> apart = MacrosFile.apart(b.entries(), m.entries(), t.entries());
+                if (!apart.equals(t.entries())) {
+                    t = new Parsed(MacrosFile.text(apart), apart, null);
+                }
+            } catch (IOException e) {
+                return skipped(path, Skip.REMOTE_UNREADABLE);
+            }
+        }
 
         List<String> received = new ArrayList<>();
         List<String> sent = new ArrayList<>();
@@ -145,7 +155,9 @@ public final class SyncMerge {
             String bv = b.entries().get(name);
             String mv = m.entries().get(name);
             String tv = t.entries().get(name);
-            String label = label(category, path, name);
+            String label = category == SyncCategory.MACROS
+                    ? MacrosFile.label(name, mv != null ? mv : tv != null ? tv : bv)
+                    : label(category, path, name);
             String result;
             if (Objects.equals(mv, tv)) {
                 result = mv;
@@ -233,6 +245,17 @@ public final class SyncMerge {
                 });
                 return KeybindingsFile.text(entries);
             }
+            case MACROS -> {
+                Map<String, String> entries = new LinkedHashMap<>(mine.entries());
+                fromTheirs.forEach((id, macro) -> {
+                    if (macro == null) {
+                        entries.remove(id);
+                    } else {
+                        entries.put(id, macro);
+                    }
+                });
+                return MacrosFile.text(entries);
+            }
             default -> {
                 return mine.text(); // a template is one entry: a file changed on both sides is a conflict
             }
@@ -310,6 +333,15 @@ public final class SyncMerge {
                     throw new NewerFormatException();
                 }
                 return entries.isEmpty() ? Parsed.ABSENT : new Parsed(KeybindingsFile.text(entries), entries, null);
+            }
+            case MACROS -> {
+                Map<String, String> entries;
+                try {
+                    entries = MacrosFile.entries(text);
+                } catch (MacrosFile.NewerFormatException e) {
+                    throw new NewerFormatException();
+                }
+                return entries.isEmpty() ? Parsed.ABSENT : new Parsed(MacrosFile.text(entries), entries, null);
             }
             default -> throw new IOException("unknown category");
         }

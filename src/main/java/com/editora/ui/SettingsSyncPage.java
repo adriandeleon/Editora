@@ -72,6 +72,7 @@ final class SettingsSyncPage {
     private @Nullable CheckBox syncTemplatesCheck;
     private @Nullable CheckBox syncDictionaryCheck;
     private @Nullable CheckBox syncKeybindingsCheck;
+    private @Nullable CheckBox syncMacrosCheck;
     private @Nullable CheckBox syncAutoCheck;
     private @Nullable Spinner<Integer> syncIntervalSpinner;
     /** A message about the connect attempt in progress; shown instead of the service's state until it ends. */
@@ -310,6 +311,7 @@ final class SettingsSyncPage {
         syncTemplatesCheck = syncCategoryCheck("settings.sync.templates", Settings::setSyncTemplates);
         syncDictionaryCheck = syncCategoryCheck("settings.sync.dictionary", Settings::setSyncDictionary);
         syncKeybindingsCheck = syncCategoryCheck("settings.sync.keybindings", Settings::setSyncKeybindings);
+        syncMacrosCheck = syncCategoryCheck("settings.sync.macros", Settings::setSyncMacros);
         w.checkRow(what, Category.SYNC, syncSnippetsCheck, null, "sync snippets");
         w.checkRow(what, Category.SYNC, syncAbbreviationsCheck, null, "sync abbreviations abbrev");
         w.checkRow(what, Category.SYNC, syncTemplatesCheck, null, "sync templates file project");
@@ -320,11 +322,10 @@ final class SettingsSyncPage {
                 syncKeybindingsCheck,
                 tr("settings.sync.keybindings.desc"),
                 "sync keybindings key bindings shortcuts keymap rebind");
+        w.checkRow(
+                what, Category.SYNC, syncMacrosCheck, tr("settings.sync.macros.desc"), "sync keyboard macros recorded");
         w.cardRow(
-                what,
-                Category.SYNC,
-                SettingsWindow.note(tr("settings.sync.notSynced")),
-                "sync not synced preferences macros");
+                what, Category.SYNC, SettingsWindow.note(tr("settings.sync.notSynced")), "sync not synced preferences");
 
         Card when = w.card(p, null);
         syncAutoCheck = new CheckBox(tr("settings.sync.auto"));
@@ -398,6 +399,7 @@ final class SettingsSyncPage {
                 || syncTemplatesCheck == null
                 || syncDictionaryCheck == null
                 || syncKeybindingsCheck == null
+                || syncMacrosCheck == null
                 || syncAutoCheck == null
                 || syncIntervalSpinner == null) {
             return; // all made by syncPage(), which build() runs before any load()
@@ -409,6 +411,7 @@ final class SettingsSyncPage {
         syncTemplatesCheck.setSelected(settings.isSyncTemplates());
         syncDictionaryCheck.setSelected(settings.isSyncDictionary());
         syncKeybindingsCheck.setSelected(settings.isSyncKeybindings());
+        syncMacrosCheck.setSelected(settings.isSyncMacros());
         syncAutoCheck.setSelected(settings.isSyncAuto());
         syncIntervalSpinner.getValueFactory().setValue(settings.getSyncIntervalMinutes());
         syncIntervalSpinner.setDisable(!settings.isSyncAuto());
