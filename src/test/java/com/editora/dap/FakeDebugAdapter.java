@@ -1094,6 +1094,7 @@ public final class FakeDebugAdapter implements AutoCloseable {
         public CompletableFuture<StackTraceResponse> stackTrace(StackTraceArguments args) {
             record("stackTrace");
             stackTraceRequests.add(args);
+            beforeStackTraceAnswer.run();
             if (runningThreads.contains(args.getThreadId())) {
                 return refused("Thread " + args.getThreadId() + " is not suspended");
             }
@@ -1199,6 +1200,9 @@ public final class FakeDebugAdapter implements AutoCloseable {
         public volatile String setVariableFailure;
         /** Every {@code stackTrace} request, in arrival order. */
         public final List<StackTraceArguments> stackTraceRequests = new CopyOnWriteArrayList<>();
+
+        /** What happens at the adapter between a {@code stackTrace} request and its answer. */
+        public volatile Runnable beforeStackTraceAnswer = () -> {};
         /** When set, {@code stackTrace} answers these frames instead of the single default one. */
         public volatile List<StackFrame> frames;
         /** A thread's own frames, in place of {@link #frames} (or the default one) for that thread. */

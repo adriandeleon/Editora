@@ -1,5 +1,7 @@
 package com.editora.ui;
 
+import java.util.function.Function;
+
 import com.editora.command.KeyDispatcher;
 import com.editora.editor.EditorBuffer;
 
@@ -14,6 +16,11 @@ final class KeyDispatcherWiring {
 
     KeyDispatcherWiring(MainController mc) {
         this.mc = mc;
+    }
+
+    private Function<String, String> facts() {
+        return KeyRulesFile.facts(
+                mc.activeBuffer(), () -> mc.debugCoordinator != null && mc.debugCoordinator.anySessionLive());
     }
 
     /**
@@ -31,6 +38,11 @@ final class KeyDispatcherWiring {
         if (mc.macroCoordinator != null) {
             dispatcher.setMacroCapture(mc.macroCoordinator);
         }
+        dispatcher.setRules(KeyRulesFile::active, this::facts);
+        if (hint != null) {
+            hint.setOverlay(bindings -> KeyRulesFile.active().over(bindings, facts()));
+        }
+        mc.keyRules.load(false);
         dispatcher.setModalKeys(mc.vim); // Vim mode sees each key first while it is on
         dispatcher.setPrefixArgumentSupport(
                 id -> "edit.setMark".equals(id)
