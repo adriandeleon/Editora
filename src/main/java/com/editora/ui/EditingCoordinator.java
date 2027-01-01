@@ -129,6 +129,9 @@ final class EditingCoordinator {
 
         void setStatus(String message);
 
+        /** Every open editor buffer of the window. */
+        void forEachBuffer(Consumer<EditorBuffer> action);
+
         @Nullable
         EditorBuffer activeBuffer();
 
@@ -144,6 +147,15 @@ final class EditingCoordinator {
 
     EditingCoordinator(Host host) {
         this.host = host;
+        this.words = new WordExpansionActions(
+                () -> activeEditable() ? host.activeBuffer() : null, host::forEachBuffer, host::setStatus);
+    }
+
+    private final WordExpansionActions words;
+
+    /** Completes the word at the caret with one from the open files; again for the next one. */
+    void completeWord() {
+        words.completeWord();
     }
 
     /**

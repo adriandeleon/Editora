@@ -118,4 +118,9 @@ final class EditingHost implements EditingCoordinator.Host {
     public SelectionPolicy selPolicy() {
         return mc.selPolicy();
     }
+
+    @Override
+    public void forEachBuffer(Consumer<EditorBuffer> action) {
+        mc.coordinatorHost.forEachBuffer(action);
+    }
 }
