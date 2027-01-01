@@ -73,6 +73,14 @@ public final class KillRing {
         yankIndex = 0;
     }
 
+    /** Puts {@code text} in place of the newest entry: a kill at several carets that goes on from the last one. */
+    public void replaceNewest(String text) {
+        if (!entries.isEmpty()) {
+            entries.set(0, lf(text));
+            yankIndex = 0;
+        }
+    }
+
     /**
      * Records text that was copied rather than killed ({@code M-w}, {@code kill-ring-save}) — always a
      * new entry, never an accumulation. The yank pointer is reset to the newest entry.

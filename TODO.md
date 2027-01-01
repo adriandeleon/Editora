@@ -1678,7 +1678,6 @@ A backlog of planned features and improvements. Unordered within each section.
       (grows by lines), `edit.indentLines/outdentLines` (caret anywhere). Pure `editops/LineCommands` per caret,
       run at every caret through `MultiCarets.applyAtEachCaret` (Tab's `MultiTab.plan` fan-out), one undo step;
       folds at the carets opened first; Markdown ordered lists renumbered.
-      *Deferred: Duplicate / Move Line at every caret (still the primary caret only)*
 - [x] Multiple cursors support — VS Code–style multi-caret (add at next occurrence / above / below) +
       Alt-drag column selection (personal RichTextFX fork); see "Recently shipped"
 - [x] Multi-caret extras — `edit.splitSelectionIntoLines` (Sublime: each line's selected part),
@@ -1693,10 +1692,10 @@ A backlog of planned features and improvements. Unordered within each section.
       niche payoff; revisit if there's demand.*
 - [x] Spell check support — Lucene Hunspell, red squiggles, suggestions, user dictionary, en_US/en_GB; bundled technical-terms dictionary (toggle in Settings)
 - [x] Private comments/notes — see **Personal Notes** under "Recently shipped"
-- [ ] Line commands at carets whose lines meet (`MultiCaretLineCommandOverlapTest`, disabled): Delete Line with a
-      caret on each of the last two lines leaves the last one, and Delete / Indent Lines with two selections sharing
-      a line skip the lines only the second one touches. `MultiTab.plan` drops an edit that overlaps an earlier one;
-      line commands need the carets whose lines meet joined into one edit.
+- [x] Editing commands at every caret — line, comment, case, kill and fill commands, motions, and Enter / auto-close /
+      smart Backspace (`editops/LineBlocks`, `ui/EachCaret`, `BufferTyping`); carets whose lines meet act as one.
+      *Still the main caret only: snippets and abbreviations, completion, page motions, rectangles, registers;
+      Markdown's emphasis pairs and closing tags in HTML/XML are not typed at several carets.*
 
 ## Search
 - [x] Incremental Search — find bar searches as you type (debounced), jumps to the nearest match

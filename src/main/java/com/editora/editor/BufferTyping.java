@@ -1,7 +1,10 @@
 package com.editora.editor;
 
+import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import javafx.application.Platform;
 import javafx.scene.input.KeyCode;
@@ -17,11 +20,14 @@ import com.editora.editops.Indenter;
 import com.editora.editops.LineIndent;
 import com.editora.editor.highlight.JsxContext;
 import com.editora.macro.MacroKey;
+import com.editora.markdown.MarkdownEdit;
+import com.editora.markdown.MarkdownLines;
 import com.editora.text.LspTextEdit;
 import com.editora.typst.TypstMarkup;
 import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.NavigationActions.SelectionPolicy;
 import org.fxmisc.richtext.model.PlainTextChange;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -303,9 +309,6 @@ final class BufferTyping {
     void addAutoIndent(CodeArea a) {
         a.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
             if (e.isConsumed()) return;
-            if (b.caretOps.multiCaretActiveOn(a)) { // suspend single-caret assists while multiple carets exist
-                return;
-            }
             if (e.getCode() != KeyCode.ENTER
                     || e.isShiftDown()
                     || e.isControlDown()
@@ -316,7 +319,11 @@ final class BufferTyping {
             if (!b.isEditable()) {
                 return;
             }
-            applyEnter(a);
+            if (!b.caretOps.multiCaretActiveOn(a)) {
+                applyEnter(a);
+            } else if (!enterAtEachCaret(a)) {
+                return; // very many carets: a plain line break at each
+            }
             e.consume(); // we inserted the newline+indent ourselves
         });
         // Smart backspace: when the caret is in a line's leading whitespace, one Backspace clears the
@@ -375,7 +382,7 @@ final class BufferTyping {
             if (e.isConsumed()) { // the auto-close KEY_TYPED handler (registered earlier) already acted
                 return;
             }
-            if (b.caretOps.multiCaretActiveOn(a)) { // suspend single-caret assists while multiple carets exist
+            if (b.caretOps.multiCaretActiveOn(a)) { // typeAtEachCaret, in the auto-close filter, has looked at it
                 return;
             }
             if (!b.isEditable()
@@ -716,6 +723,10 @@ final class BufferTyping {
         if (!b.isEditable() || b.hugeFile) {
             return;
         }
+        if (b.caretOps.multiCaretActiveOn(a)) {
+            replayAtEachCaret(a, c);
+            return;
+        }
         if (c == '\n' || c == '\r') {
             applyEnter(a);
             return;
@@ -739,6 +750,219 @@ final class BufferTyping {
         a.requestFollowCaret();
     }
 
+    // --- the assists at several carets ------------------------------------------------------------
+    //
+    // Each caret's edit is worked out on its own, from a bounded window of the document, and all of them are made as
+    // one change. An assist no caret wants leaves the key to the fork, which types it at every caret.
+
+    /** With more carets than this a key press inserts just itself: every caret's window is read on the FX thread. */
+    static final int MAX_ASSISTED_CARETS = 500;
+
+    private boolean tooManyToAssist() {
+        return b.caretOps.caretSelections().size() > MAX_ASSISTED_CARETS;
+    }
+
+    /** Enter at every caret: each new line indented as {@link #applyEnter} indents it. One undo step. */
+    private boolean enterAtEachCaret(CodeArea a) {
+        if (tooManyToAssist()) {
+            return false;
+        }
+        Runnable endUndo = b.beginUndoSpan();
+        try {
+            // First what is selected goes and finished closers (fi, end) are aligned, as with one caret: the indent
+            // of the new line is read from the lines that leaves.
+            b.caretOps.atEachCaretIfSeveral((s, e) -> s < e ? new Indenter.TabEdit(s, e, "", s, s) : null);
+            b.caretOps.atEachCaretIfSeveral((s, e) -> dedentEdit(a, s, '\n', ""));
+            IndentWindow.Doc doc = IndentKeys.doc(a);
+            String unit = b.indentUnit();
+            String whole = b.isMarkdown() ? a.getText() : "";
+            b.caretOps.atEachCaretIfSeveral((s, e) -> enterEdit(a, doc, s, unit, whole));
+        } finally {
+            endUndo.run();
+        }
+        a.requestFollowCaret();
+        return true;
+    }
+
+    private Indenter.TabEdit enterEdit(CodeArea a, IndentWindow.Doc doc, int caret, String unit, String whole) {
+        int par = doc.lineOf(caret);
+        int lineStart = doc.lineStart(par);
+        String line = a.getParagraph(par).getText();
+        if (b.isMarkdown() && MarkdownLines.markerLength(line) > 0) {
+            MarkdownEdit item = MarkdownLines.enter(whole, caret);
+            // One that renumbers the items below would reach into the next caret's: that item gets a plain Enter.
+            if (item != null && item.from() >= lineStart && item.to() <= lineStart + line.length()) {
+                return new Indenter.TabEdit(
+                        item.from(), item.to(), item.replacement(), item.selStart(), item.selStart());
+            }
+        }
+        if (b.isTypst() && TypstMarkup.markerLength(line) > 0 && caret - lineStart >= TypstMarkup.markerLength(line)) {
+            if (TypstMarkup.isEmptyItem(line)) {
+                return new Indenter.TabEdit(lineStart, lineStart + line.length(), "", lineStart, lineStart);
+            }
+            String next = TypstMarkup.continuation(line);
+            if (next != null) {
+                int at = caret + 1 + next.length();
+                return new Indenter.TabEdit(caret, caret, "\n" + next, at, at);
+            }
+        }
+        Indenter.EnterEdit jsx =
+                JsxContext.enter(b.grammar, b.highlighter.highlightLines, par, line, caret - lineStart, unit);
+        Indenter.EnterEdit edit = jsx != null ? jsx : IndentWindow.enterEdit(doc, caret, b.language, unit);
+        int at = caret + edit.caretOffset();
+        return new Indenter.TabEdit(caret, caret, edit.insert(), at, at);
+    }
+
+    /**
+     * A character typed at several carets, when one of them wants more than the character: a bracket or quote closed,
+     * typed over or put round the selection ({@link AutoClose}), or a closing token that aligns its line. The other
+     * carets then type it as it is. False when none does.
+     */
+    private boolean typeAtEachCaret(CodeArea a, char c) {
+        boolean pairs = AutoClose.closerFor(c) != 0 || AutoClose.isCloser(c);
+        if ((!pairs && Character.isLetterOrDigit(c)) || tooManyToAssist()) {
+            return false; // no closing token ends in a letter or digit (Indenter.completesCloserKeyword)
+        }
+        AtomicBoolean assisted = new AtomicBoolean();
+        List<Indenter.TabEdit> edits = new ArrayList<>();
+        for (int[] sel : b.caretOps.caretSelections()) {
+            int s = Math.min(sel[0], sel[1]);
+            int e = Math.max(sel[0], sel[1]);
+            Indenter.TabEdit edit = pairs ? autoCloseEdit(a, s, e, c) : null;
+            if (edit == null && s == e) {
+                edit = dedentEdit(a, s, c, String.valueOf(c));
+            }
+            if (edit != null) {
+                assisted.set(true);
+            }
+            edits.add(edit != null ? edit : new Indenter.TabEdit(s, e, String.valueOf(c), s + 1, s + 1));
+        }
+        if (!assisted.get()) {
+            return false;
+        }
+        Iterator<Indenter.TabEdit> next = edits.iterator();
+        return b.caretOps.atEachCaretIfSeveral((s, e) -> next.next());
+    }
+
+    /** What {@link #applyAutoCloseTyped} does for a bracket or quote at {@code [s, e)}; null for plain typing. */
+    private Indenter.@Nullable TabEdit autoCloseEdit(CodeArea a, int s, int e, char c) {
+        int lineStart = a.getAbsolutePosition(
+                a.offsetToPosition(e, TwoDimensional.Bias.Forward).getMajor(), 0);
+        char next = e < a.getLength() ? a.getText(e, e + 1).charAt(0) : 0;
+        AutoClose.Decision d = AutoClose.decide(
+                c, a.getText(lineStart, e), next, s < e, b.language, TypingContext.inLiteral(a, e, b.language));
+        return switch (d.action()) {
+            case INSERT_PAIR -> new Indenter.TabEdit(s, s, "" + c + d.closer(), s + 1, s + 1);
+            case INSERT_TRIPLE -> new Indenter.TabEdit(s, s, String.valueOf(c).repeat(4), s + 1, s + 1);
+            case SKIP_OVER -> new Indenter.TabEdit(s, s, "", s + 1, s + 1);
+            case WRAP_SELECTION -> new Indenter.TabEdit(s, e, c + a.getText(s, e) + d.closer(), s + 1, e + 1);
+            case NONE -> null;
+        };
+    }
+
+    /**
+     * What {@link #applyCloserDedent} does to the line of {@code caret} when {@code c} is typed there, with {@code
+     * typed} put in at the caret as part of it; null when the line stays as it is.
+     */
+    private Indenter.@Nullable TabEdit dedentEdit(CodeArea a, int caret, char c, String typed) {
+        IndentWindow.Doc doc = IndentKeys.doc(a);
+        int lineStart = doc.lineStart(doc.lineOf(caret));
+        String before = a.getText(lineStart, caret);
+        Indenter.Style style = IndentWindow.styleAt(doc, caret, b.language, c);
+        boolean bracket = Indenter.isCloserChar(style, c) && !before.isEmpty() && before.isBlank();
+        if (!bracket && !Indenter.completesCloserKeyword(style, before + c, b.language)) {
+            return null;
+        }
+        String indent = b.completionActions.leadingIndent(before);
+        String aligned =
+                IndentWindow.closerAlignIndent(style, doc, caret, b.tabSize, indent, c, b.indentUnit(), b.language);
+        if (aligned.equals(indent)) {
+            return null;
+        }
+        String line = aligned + before.substring(indent.length()) + typed;
+        return new Indenter.TabEdit(lineStart, caret, line, lineStart + line.length(), lineStart + line.length());
+    }
+
+    /**
+     * Backspace at several carets, when one of them is between an empty pair or in its line's indentation and so
+     * takes more than a character. False when none is: the plain Backspace of every caret then runs.
+     */
+    private boolean backspaceAtEachCaret(CodeArea a) {
+        if (tooManyToAssist()) {
+            return false;
+        }
+        AtomicBoolean assisted = new AtomicBoolean();
+        List<Indenter.TabEdit> edits = new ArrayList<>();
+        for (int[] sel : b.caretOps.caretSelections()) {
+            int s = Math.min(sel[0], sel[1]);
+            int e = Math.max(sel[0], sel[1]);
+            int before = s < e ? 0 : plainBackspace(a, s);
+            int after = 0;
+            if (s == e && s > 0) {
+                int assist = backspaceCount(a, s);
+                if (s < a.getLength()
+                        && AutoClose.isEmptyPair(
+                                a.getText(s - 1, s).charAt(0),
+                                a.getText(s, s + 1).charAt(0))) {
+                    after = 1;
+                    assisted.set(true);
+                } else if (assist > 1) {
+                    before = assist;
+                    assisted.set(true);
+                }
+            }
+            edits.add(new Indenter.TabEdit(s - before, e + after, "", s - before, s - before));
+        }
+        if (!assisted.get()) {
+            return false;
+        }
+        Iterator<Indenter.TabEdit> next = edits.iterator();
+        return b.caretOps.atEachCaretIfSeveral((s, e) -> next.next());
+    }
+
+    /** The character before {@code caret}, both halves of it when it is a surrogate pair. */
+    private static int plainBackspace(CodeArea a, int caret) {
+        if (caret < 2) {
+            return caret;
+        }
+        return Character.isSurrogatePair(
+                        a.getText(caret - 2, caret - 1).charAt(0),
+                        a.getText(caret - 1, caret).charAt(0))
+                ? 2
+                : 1;
+    }
+
+    private int backspaceCount(CodeArea a, int caret) {
+        var at = a.offsetToPosition(caret, TwoDimensional.Bias.Forward);
+        String line = a.getParagraph(at.getMajor()).getText();
+        int col = at.getMinor();
+        if (col == 0) {
+            return 0;
+        }
+        int marker = b.isTypst() ? TypstMarkup.emptyMarkerDeleteLength(line, col) : 0;
+        return marker > 0
+                ? marker
+                : Indenter.smartBackspaceCount(
+                        line.substring(0, col),
+                        line.substring(col),
+                        at.getMajor() > 0,
+                        b.language,
+                        b.indentUnit(),
+                        b.tabSize);
+    }
+
+    /** One character of a replayed macro at every caret, through the assists a typed one goes through. */
+    private void replayAtEachCaret(CodeArea a, char c) {
+        boolean done = switch (c) {
+            case '\n', '\r' -> enterAtEachCaret(a);
+            case '\t' -> b.caretOps.multiTab();
+            default -> typeAtEachCaret(a, c);
+        };
+        if (!done) {
+            b.caretOps.multiType(String.valueOf(c == '\r' ? '\n' : c));
+        }
+    }
+
     /**
      * Auto-closes brackets/quotes (installed on {@code area}/{@code area2}). A {@code KEY_TYPED} filter
      * inserts the matching closer / types over an existing one / wraps a selection (see {@link AutoClose});
@@ -749,30 +973,32 @@ final class BufferTyping {
     void addAutoClose(CodeArea a) {
         a.addEventFilter(KeyEvent.KEY_TYPED, e -> {
             if (e.isConsumed()) return;
-            if (b.caretOps.multiCaretActiveOn(a)) { // suspend single-caret assists while multiple carets exist
-                return;
-            }
             if (!b.isEditable() || e.getCharacter().length() != 1 || !TypedText.isText(e)) {
                 return;
             }
             char c = e.getCharacter().charAt(0);
-            if (applyAutoCloseTyped(a, c)) {
+            if (b.caretOps.multiCaretActiveOn(a) ? typeAtEachCaret(a, c) : applyAutoCloseTyped(a, c)) {
                 e.consume();
             }
         });
         a.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
             if (e.isConsumed()) return;
-            if (b.caretOps.multiCaretActiveOn(a)) { // suspend single-caret assists while multiple carets exist
-                return;
-            }
             if (e.getCode() != KeyCode.BACK_SPACE
                     || b.viewMode
                     || !b.isEditable()
                     || e.isControlDown()
                     || e.isAltDown()
                     || e.isMetaDown()
-                    || e.isShiftDown()
-                    || a.getSelection().getLength() > 0) {
+                    || e.isShiftDown()) {
+                return;
+            }
+            if (b.caretOps.multiCaretActiveOn(a)) {
+                if (backspaceAtEachCaret(a)) {
+                    e.consume();
+                }
+                return;
+            }
+            if (a.getSelection().getLength() > 0) {
                 return;
             }
             int caret = a.getCaretPosition();

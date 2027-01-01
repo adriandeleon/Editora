@@ -8,6 +8,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -20,6 +23,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.ToIntBiFunction;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 import javax.imageio.ImageIO;
@@ -51,9 +55,11 @@ import com.editora.editops.Filler;
 import com.editora.editops.Indenter;
 import com.editora.editops.JavaStringPaste;
 import com.editora.editops.KillRing;
+import com.editora.editops.LineBlocks;
 import com.editora.editops.LineEndings;
 import com.editora.editops.LineOps;
 import com.editora.editops.LineTransforms;
+import com.editora.editops.MultiTab;
 import com.editora.editops.NumberAtCaret;
 import com.editora.editops.PythonDefun;
 import com.editora.editops.Rectangle;
@@ -545,7 +551,7 @@ final class EditingCoordinator {
             host.setStatus(tr("status.markdown.linkPasted"));
             return;
         }
-        if (b != null && b.multiCaretPaste()) { // distribute clipboard lines one per caret
+        if (b != null && (yankPieces(b) || b.multiCaretPaste())) { // distribute clipboard lines one per caret
             deactivateMark();
             host.setStatus(tr("status.pasted"));
             return;
@@ -986,6 +992,10 @@ final class EditingCoordinator {
             return;
         }
         int caret = area.getCaretPosition();
+        if (buffer.severalCarets()) {
+            EachCaret.put(
+                    buffer, EachCaret.places("", buffer.caretSelections(), (t, anchor, at) -> new int[] {at, at}));
+        }
         area.selectRange(caret, caret); // anchor = caret; ADJUST moves then extend from here
         activateMark();
         buffer.pushMark(caret); // record on the mark ring so pop-mark can return here later
@@ -1016,6 +1026,15 @@ final class EditingCoordinator {
 
     /** Emacs {@code C-x C-x}: move the caret to the mark (and the mark to the caret). */
     void exchangePointAndMark() {
+        EditorBuffer buffer = host.activeBuffer();
+        if (buffer != null && buffer.severalCarets()) {
+            if (buffer.anyCaretSelection()) {
+                EachCaret.put(buffer, EachCaret.places("", buffer.caretSelections(), (t, anchor, caret) ->
+                        new int[] {caret, anchor}));
+                activateMark();
+            }
+            return;
+        }
         CodeArea area = host.activeArea();
         if (area == null || area.getSelection().getLength() == 0) {
             return;
@@ -1183,6 +1202,118 @@ final class EditingCoordinator {
                 : "status.commentCannotNest";
     }
 
+    /** What the last kill at several carets took from each of them. */
+    private final EachCaret.Pieces killPieces = new EachCaret.Pieces();
+
+    private final EachCaret.Ladder caretLadder = new EachCaret.Ladder();
+
+    /** An edit as a {@link Indenter.TabEdit}, its caret bare. */
+    private static Indenter.TabEdit bare(int from, int to, String replacement, int caret) {
+        return new Indenter.TabEdit(from, to, replacement, caret, caret);
+    }
+
+    /** The document as {@link #linesAsUnits} gives it, for the lines of every caret. */
+    private static String unitsAtEachCaret(EditorBuffer buffer, CodeArea area) {
+        int[] pars = buffer.caretSelections().stream()
+                .flatMapToInt(Arrays::stream)
+                .map(offset -> paragraphOf(area, offset))
+                .distinct()
+                .toArray();
+        return buffer.getFoldManager().linesAsUnits(area.getText(), pars);
+    }
+
+    /** {@code plan}, worked out on {@link #unitsAtEachCaret}, for the real text. */
+    private static MultiTab.Plan restored(EditorBuffer buffer, MultiTab.Plan plan) {
+        return new MultiTab.Plan(
+                plan.changes().stream()
+                        .map(c -> new MultiTab.Change(
+                                c.from(), c.to(), buffer.getFoldManager().restoreBreaks(c.replacement())))
+                        .toList(),
+                plan.ranges());
+    }
+
+    /**
+     * Moves every caret to where {@code nav} takes it, extending its selection while the mark is active; false when
+     * there is only one, which the caller moves. The text is read at once, as the single-caret motions read it.
+     */
+    boolean moveEachCaret(ToIntBiFunction<String, Integer> nav) {
+        EditorBuffer buffer = host.activeBuffer();
+        if (buffer == null || !buffer.severalCarets()) {
+            return false;
+        }
+        EachCaret.put(
+                buffer,
+                EachCaret.places(
+                        buffer.getFocusedArea().getText(), buffer.caretSelections(), motion(nav, markActive())));
+        return true;
+    }
+
+    private static EachCaret.Place motion(ToIntBiFunction<String, Integer> nav, boolean extend) {
+        return (text, anchor, caret) -> {
+            int to = nav.applyAsInt(text, caret);
+            return new int[] {extend ? anchor : to, to};
+        };
+    }
+
+    /** As {@link #moveEachCaret}, for what searches the document: off the FX thread. {@code select} sets the mark. */
+    private boolean placeEachCaretLater(EachCaret.Place place, boolean select) {
+        EditorBuffer buffer = host.activeBuffer();
+        if (buffer == null || !buffer.severalCarets()) {
+            return false;
+        }
+        EachCaret.look(
+                MOTION_SITE,
+                buffer,
+                (text, carets) -> {
+                    List<int[]> places = EachCaret.places(text, carets, place);
+                    return EachCaret.same(places, carets) ? null : places;
+                },
+                places -> {
+                    EachCaret.put(buffer, places);
+                    if (select) {
+                        activateMark();
+                    }
+                });
+        return true;
+    }
+
+    /** Moves the caret, or every caret, to where {@code nav} takes it. */
+    void moveTo(ToIntBiFunction<String, Integer> nav) {
+        if (!moveEachCaret(nav)) {
+            moveAndFollow(a -> a.moveTo(nav.applyAsInt(a.getText(), a.getCaretPosition()), host.selPolicy()));
+        }
+    }
+
+    /** Emacs {@code delete-char} at every caret: the selection there, else the character after it. */
+    void deleteChar() {
+        EditorBuffer buffer = host.activeBuffer();
+        if (buffer == null || !activeEditable() || !buffer.multiDeleteNext()) {
+            withArea(CodeArea::deleteNextChar);
+        }
+    }
+
+    /** {@link #emacsKill} at several carets: each caret's text joins the kill ring as one entry, a line for each. */
+    private void killAtEachCaret(
+            EditorBuffer buffer, CodeArea area, MultiTab.@Nullable Plan plan, KillRing.Direction dir) {
+        if (plan == null || plan.changes().isEmpty()) {
+            return;
+        }
+        List<String> killed =
+                plan.changes().stream().map(c -> area.getText(c.from(), c.to())).toList();
+        boolean onto = continuesPreviousKill(buffer, area.getCaretPosition())
+                && killPieces.continues(killed.size(), killRing.current());
+        buffer.applyPlan(restored(buffer, plan));
+        String text = killPieces.record(killed, onto, dir == KillRing.Direction.BACKWARD);
+        if (onto) {
+            killRing.replaceNewest(text);
+        } else {
+            killRing.kill(text, dir, false);
+        }
+        noteKill(buffer, area, text);
+        deactivateMark();
+        area.requestFocus();
+    }
+
     /** Applies an Emacs transpose (chars/words/lines) to the active editable buffer at the caret. */
     void transpose(BiFunction<String, Integer, Transposer.Edit> op) {
         if (!activeEditable()) {
@@ -1193,6 +1324,19 @@ final class EditingCoordinator {
             return;
         }
         CodeArea area = buffer.getFocusedArea();
+        if (buffer.severalCarets()) {
+            PendingTagJoin.settle(area);
+            MultiTab.Plan plan =
+                    EachCaret.plan(unitsAtEachCaret(buffer, area), buffer.caretSelections(), (text, anchor, caret) -> {
+                        Transposer.Edit e = op.apply(text, caret);
+                        return e == null ? null : bare(e.from(), e.to(), e.replacement(), e.caret());
+                    });
+            if (plan != null) {
+                buffer.applyPlan(restored(buffer, plan));
+                area.requestFocus();
+            }
+            return;
+        }
         Transposer.Edit edit = settled(area, () -> op.apply(linesAsUnits(buffer, area), area.getCaretPosition()));
         if (edit == null) {
             return;
@@ -1234,12 +1378,17 @@ final class EditingCoordinator {
 
     /** Applies a pure {@link com.editora.editops.LineOps} edit to the active area (duplicate / move line). */
     void lineOp(BiFunction<String, Integer, LineOps.Edit> op) {
-        lineOp(op, null);
+        lineOp(op, null, null);
+    }
+
+    /** A line command at several carets, given the text and {@link EditorBuffer#caretSelections()}. */
+    interface EachLineOp {
+        MultiTab.Plan apply(String text, List<int[]> carets);
     }
 
     /** Move line up/down: the move, then — in an ordered Markdown list — the list numbered in sequence again. */
-    void moveLines(BiFunction<String, Integer, LineOps.Edit> op, LineBlockOp blockOp) {
-        lineOp(op, blockOp);
+    void moveLines(BiFunction<String, Integer, LineOps.Edit> op, LineBlockOp blockOp, EachLineOp eachOp) {
+        lineOp(op, blockOp, eachOp);
     }
 
     private static int paragraphOf(CodeArea area, int offset) {
@@ -1256,8 +1405,9 @@ final class EditingCoordinator {
      * (which stays selected) when there is one — a selection used to collapse and only the caret's line
      * moved.
      */
-    void lineOp(BiFunction<String, Integer, LineOps.Edit> op, @Nullable LineBlockOp blockOp) {
-        renumberingList(() -> applyLineOp(op, blockOp));
+    void lineOp(
+            BiFunction<String, Integer, LineOps.Edit> op, @Nullable LineBlockOp blockOp, @Nullable EachLineOp eachOp) {
+        renumberingList(() -> applyLineOp(op, blockOp, eachOp));
     }
 
     /**
@@ -1279,7 +1429,8 @@ final class EditingCoordinator {
         }
     }
 
-    private void applyLineOp(BiFunction<String, Integer, LineOps.Edit> op, @Nullable LineBlockOp blockOp) {
+    private void applyLineOp(
+            BiFunction<String, Integer, LineOps.Edit> op, @Nullable LineBlockOp blockOp, @Nullable EachLineOp eachOp) {
         if (!activeEditable()) {
             return;
         }
@@ -1288,6 +1439,19 @@ final class EditingCoordinator {
             return;
         }
         CodeArea area = buffer.getFocusedArea();
+        if (eachOp != null && buffer.severalCarets()) {
+            List<int[]> carets = buffer.caretSelections();
+            MultiTab.Plan plan = restored(buffer, eachOp.apply(unitsAtEachCaret(buffer, area), carets));
+            if (!plan.changes().isEmpty()) {
+                for (int[] c : carets) { // opened, as for one caret: a copy must not land in a hidden run
+                    buffer.getFoldManager().expandHeaderAt(Math.min(c[0], c[1]));
+                    buffer.getFoldManager().expandHeaderAt(Math.max(c[0], c[1]));
+                }
+                buffer.applyPlan(plan);
+                area.requestFocus();
+            }
+            return;
+        }
         if (blockOp != null && area.getSelection().getLength() > 0) {
             int start = area.getSelection().getStart();
             int end = area.getSelection().getEnd();
@@ -1333,6 +1497,16 @@ final class EditingCoordinator {
             return;
         }
         CodeArea area = buffer.getFocusedArea();
+        if (buffer.severalCarets()) {
+            PendingTagJoin.settle(area);
+            EachCaret.edit(buffer, (text, anchor, caret) -> {
+                EmacsEdits.Edit e = op.apply(text, caret);
+                return e == null ? null : bare(e.from(), e.to(), e.replacement(), e.caret());
+            });
+            deactivateMark();
+            area.requestFocus();
+            return;
+        }
         EmacsEdits.Edit edit = settled(area, () -> op.apply(area.getText(), area.getCaretPosition()));
         if (edit == null) {
             return;
@@ -1362,6 +1536,11 @@ final class EditingCoordinator {
             return;
         }
         killRing.kill(text, dir, merge);
+        noteKill(buffer, area, text);
+    }
+
+    /** The rest of {@link #pushKill}, once the text is on the ring. */
+    private void noteKill(EditorBuffer buffer, CodeArea area, String text) {
         setClipboardString(killRing.current()); // the whole accumulated entry, as Emacs does
         // a yank into Java asks jdtls with this file's imports, as a cut's paste does
         JdtlsPaste.copied(Objects.requireNonNullElse(killRing.current(), text), buffer.getPath());
@@ -1461,7 +1640,7 @@ final class EditingCoordinator {
      * {@code C-S-DEL}. The plain {@code emacsEdit} still backs {@code delete-horizontal-space} and
      * friends, which Emacs likewise keeps off the ring.
      */
-    void emacsKill(BiFunction<String, Integer, EmacsEdits.Edit> op, KillRing.Direction dir) {
+    void emacsKill(BiFunction<String, Integer, EmacsEdits.@Nullable Edit> op, KillRing.Direction dir) {
         if (!activeEditable()) {
             return;
         }
@@ -1470,6 +1649,15 @@ final class EditingCoordinator {
             return;
         }
         CodeArea area = buffer.getFocusedArea();
+        if (buffer.severalCarets()) {
+            PendingTagJoin.settle(area);
+            killAtEachCaret(
+                    buffer,
+                    area,
+                    EachCaret.plan(unitsAtEachCaret(buffer, area), buffer.caretSelections(), killEdit(op)),
+                    dir);
+            return;
+        }
         EmacsEdits.Edit edit = settled(area, () -> op.apply(linesAsUnits(buffer, area), area.getCaretPosition()));
         if (edit == null) {
             return;
@@ -1481,6 +1669,40 @@ final class EditingCoordinator {
         pushKill(buffer, area, killed, dir, merge);
         deactivateMark();
         area.requestFocus();
+    }
+
+    private static EachCaret.Edit killEdit(BiFunction<String, Integer, EmacsEdits.@Nullable Edit> op) {
+        return (text, anchor, caret) -> {
+            EmacsEdits.Edit e = op.apply(text, caret);
+            return e == null ? null : bare(e.from(), e.to(), e.replacement(), e.caret());
+        };
+    }
+
+    /**
+     * A yank of the last kill made at as many carets as there are now: each gets its own piece back, line breaks and
+     * all. False for anything else, which the buffer pastes by lines.
+     */
+    private boolean yankPieces(EditorBuffer buffer) {
+        Clipboard cb = Clipboard.getSystemClipboard();
+        if (!buffer.severalCarets() || !cb.hasString()) {
+            return false;
+        }
+        List<int[]> carets = buffer.caretSelections();
+        List<String> pieces = killPieces.of(LineEndings.toLf(cb.getString()), carets.size());
+        if (pieces == null) {
+            return false;
+        }
+        List<int[]> order = new ArrayList<>(carets);
+        order.sort(Comparator.comparingInt(c -> c[1]));
+        Map<Integer, String> byCaret = new HashMap<>();
+        for (int i = 0; i < order.size(); i++) {
+            byCaret.put(order.get(i)[1], pieces.get(i));
+        }
+        return EachCaret.edit(buffer, (text, anchor, caret) -> {
+            String piece = Objects.requireNonNull(byCaret.get(caret));
+            int from = Math.min(anchor, caret);
+            return bare(from, Math.max(anchor, caret), piece, from + piece.length());
+        });
     }
 
     /**
@@ -2249,6 +2471,19 @@ final class EditingCoordinator {
         if (area == null) {
             return;
         }
+        EditorBuffer buffer = host.activeBuffer();
+        if (buffer != null && buffer.severalCarets()) {
+            EachCaret.edit(buffer, (text, anchor, caret) -> {
+                int start = Math.min(anchor, caret);
+                int end = Math.max(anchor, caret);
+                EmacsEdits.Edit e =
+                        upper ? EmacsEdits.upcaseRegion(text, start, end) : EmacsEdits.downcaseRegion(text, start, end);
+                return e == null ? null : bare(e.from(), e.to(), e.replacement(), e.caret());
+            });
+            deactivateMark();
+            area.requestFocus();
+            return;
+        }
         var sel = area.getSelection();
         EmacsEdits.Edit edit = upper
                 ? EmacsEdits.upcaseRegion(area.getText(), sel.getStart(), sel.getEnd())
@@ -2276,6 +2511,9 @@ final class EditingCoordinator {
         if (area == null) {
             return;
         }
+        if (placeEachCaretLater(motion(nav::apply, markActive()), false)) {
+            return;
+        }
         // Searched off the FX thread, the caret moved when it lands if nothing moved meanwhile (PERF-01, Pauta 6.2.0).
         CaretLook.then(MOTION_SITE, area, at -> nav.apply(at.text(), at.caret()), target -> {
             area.moveTo(target, host.selPolicy());
@@ -2295,6 +2533,15 @@ final class EditingCoordinator {
     void jumpToMatchingBracket() {
         CodeArea area = host.activeArea();
         if (area == null) {
+            return;
+        }
+        boolean extend = markActive();
+        if (placeEachCaretLater(
+                (text, anchor, caret) -> {
+                    int to = BraceMatcher.jumpTarget(text, caret, BraceMatcher.DEFAULT_MAX_SCAN);
+                    return to < 0 ? null : new int[] {extend ? anchor : to, to};
+                },
+                false)) {
             return;
         }
         CaretLook.then(
@@ -2317,6 +2564,10 @@ final class EditingCoordinator {
         if (area == null) {
             return;
         }
+        if (placeEachCaretLater(
+                (text, anchor, caret) -> BraceMatcher.selectSpan(text, caret, BraceMatcher.DEFAULT_MAX_SCAN), true)) {
+            return;
+        }
         CaretLook.then(
                 MOTION_SITE,
                 area,
@@ -2332,6 +2583,14 @@ final class EditingCoordinator {
     void markSexp() {
         CodeArea area = host.activeArea();
         if (area == null) {
+            return;
+        }
+        if (placeEachCaretLater(
+                (text, anchor, caret) -> {
+                    int end = SexpNav.forwardBalanced(text, caret);
+                    return end <= caret ? null : new int[] {caret, end};
+                },
+                true)) {
             return;
         }
         CaretLook.then(
@@ -2352,6 +2611,14 @@ final class EditingCoordinator {
     void markParagraph() {
         CodeArea area = host.activeArea();
         if (area == null) {
+            return;
+        }
+        if (placeEachCaretLater(
+                (text, anchor, caret) -> {
+                    int[] bounds = SexpNav.paragraphBounds(text, caret);
+                    return bounds[0] >= bounds[1] ? null : bounds;
+                },
+                true)) {
             return;
         }
         CaretLook.then(
@@ -2376,6 +2643,16 @@ final class EditingCoordinator {
     void expandSelection() {
         CodeArea area = host.activeArea();
         if (area == null) {
+            return;
+        }
+        EditorBuffer several = host.activeBuffer();
+        if (several != null && several.severalCarets()) {
+            List<int[]> from = several.caretSelections();
+            EachCaret.look(MOTION_SITE, several, EachCaret.Ladder::wider, wider -> {
+                EachCaret.put(several, wider);
+                caretLadder.record(from, several.caretSelections());
+                activateMark();
+            });
             return;
         }
         int start = area.getSelection().getStart();
@@ -2409,6 +2686,17 @@ final class EditingCoordinator {
         if (area == null) {
             return;
         }
+        EditorBuffer buffer = host.activeBuffer();
+        List<int[]> narrower = buffer == null ? null : caretLadder.narrower(buffer.caretSelections());
+        if (buffer != null && narrower != null) {
+            buffer.placeOccurrenceCarets(narrower, narrower.get(0)[0]);
+            if (narrower.stream().anyMatch(c -> c[0] != c[1])) {
+                activateMark();
+            } else {
+                deactivateMark();
+            }
+            return;
+        }
         int[] prev = smartSelect.shrink(
                 area.getSelection().getStart(), area.getSelection().getEnd());
         if (prev == null) {
@@ -2438,9 +2726,9 @@ final class EditingCoordinator {
         killLater(
                 buffer,
                 area,
-                at -> {
-                    int end = SexpNav.forwardBalanced(at.text(), at.caret());
-                    return end > at.caret() ? new EmacsEdits.Edit(at.caret(), end, "", at.caret()) : null;
+                (text, caret) -> {
+                    int end = SexpNav.forwardBalanced(text, caret);
+                    return end > caret ? new EmacsEdits.Edit(caret, end, "", caret) : null;
                 },
                 () -> {});
     }
@@ -2451,13 +2739,35 @@ final class EditingCoordinator {
      * settled first, and the span looked for again on the text it leaves.
      */
     private void killLater(
-            EditorBuffer buffer, CodeArea area, CaretLook.Search<EmacsEdits.Edit> search, Runnable none) {
+            EditorBuffer buffer,
+            CodeArea area,
+            BiFunction<String, Integer, EmacsEdits.@Nullable Edit> search,
+            Runnable none) {
         // A press while one look is out for this area does nothing (CaretLook refuses it).
+        if (buffer.severalCarets()) {
+            PendingTagJoin.settle(area);
+            EachCaret.look(
+                    MOTION_SITE,
+                    buffer,
+                    (text, carets) -> {
+                        MultiTab.Plan plan = EachCaret.plan(text, carets, killEdit(search));
+                        return plan == null ? NO_PLAN : plan;
+                    },
+                    plan -> {
+                        if (plan == NO_PLAN) {
+                            none.run();
+                        } else {
+                            buffer.getFoldManager().linesAsUnits(""); // nothing masked in this plan to restore
+                            killAtEachCaret(buffer, area, plan, KillRing.Direction.FORWARD);
+                        }
+                    });
+            return;
+        }
         CaretLook.then(
                 MOTION_SITE,
                 area,
                 at -> {
-                    EmacsEdits.Edit edit = search.find(at);
+                    EmacsEdits.Edit edit = search.apply(at.text(), at.caret());
                     return edit == null ? NO_EDIT : edit;
                 },
                 edit -> {
@@ -2480,6 +2790,8 @@ final class EditingCoordinator {
 
     /** {@link #killLater}'s "nothing to kill" answer (CaretLook drops a null one). */
     private static final EmacsEdits.Edit NO_EDIT = new EmacsEdits.Edit(0, 0, "", 0);
+
+    private static final MultiTab.Plan NO_PLAN = new MultiTab.Plan(List.of(), List.of());
 
     /**
      * Emacs {@code zap-to-char} (`M-z`): read one more character, then delete from the caret up to and
@@ -2511,7 +2823,7 @@ final class EditingCoordinator {
         killLater(
                 buffer,
                 area,
-                at -> EmacsEdits.zapToChar(at.text(), at.caret(), ch),
+                (text, caret) -> EmacsEdits.zapToChar(text, caret, ch),
                 () -> host.setStatus(tr("status.zapNotFound", String.valueOf(ch))));
     }
 
@@ -2542,9 +2854,9 @@ final class EditingCoordinator {
 
     /** Emacs {@code fill-paragraph} (`M-q`): re-wrap the paragraph at the caret to the fill column. */
     void fillParagraph() {
-        applyFill((text, b) -> Filler.fillParagraph(
+        applyFill((text, b, anchor, caret) -> Filler.fillParagraph(
                 text,
-                b.getFocusedArea().getCaretPosition(),
+                caret,
                 fillColumn(),
                 lineCommentFor(b),
                 Filler.Mode.forLanguage(b.getLanguage()),
@@ -2553,19 +2865,14 @@ final class EditingCoordinator {
 
     /** Emacs {@code fill-region}: re-wrap every paragraph in the selection (caret line if no selection). */
     void fillRegion() {
-        applyFill((text, b) -> {
-            CodeArea a = b.getFocusedArea();
-            int start = a.getSelection().getLength() > 0 ? a.getSelection().getStart() : a.getCaretPosition();
-            int end = a.getSelection().getLength() > 0 ? a.getSelection().getEnd() : a.getCaretPosition();
-            return Filler.fillRegion(
-                    text,
-                    start,
-                    end,
-                    fillColumn(),
-                    lineCommentFor(b),
-                    Filler.Mode.forLanguage(b.getLanguage()),
-                    b.getTabSize());
-        });
+        applyFill((text, b, anchor, caret) -> Filler.fillRegion(
+                text,
+                Math.min(anchor, caret),
+                Math.max(anchor, caret),
+                fillColumn(),
+                lineCommentFor(b),
+                Filler.Mode.forLanguage(b.getLanguage()),
+                b.getTabSize()));
     }
 
     /**
@@ -2587,12 +2894,17 @@ final class EditingCoordinator {
             return;
         }
         CodeArea a = buffer.getFocusedArea();
-        boolean selected = a.getSelection().getLength() > 0;
-        int first = a.offsetToPosition(a.getSelection().getStart(), TwoDimensional.Bias.Forward)
-                .getMajor();
-        int last = a.offsetToPosition(a.getSelection().getEnd(), TwoDimensional.Bias.Forward)
-                .getMajor();
-        if (selected && last > first && a.getSelection().getEnd() == a.getAbsolutePosition(last, 0)) {
+        buffer.applyPlan(LineBlocks.rewrite(
+                a.getText(), buffer.caretSelections(), (start, end) -> reindentEdit(buffer, a, language, start, end)));
+    }
+
+    /** Reindent Lines on the lines of {@code [selStart, selEnd]}: they stay selected, a bare caret goes to the text. */
+    private static Indenter.TabEdit reindentEdit(
+            EditorBuffer buffer, CodeArea a, String language, int selStart, int selEnd) {
+        boolean selected = selEnd > selStart;
+        int first = paragraphOf(a, selStart);
+        int last = paragraphOf(a, selEnd);
+        if (selected && last > first && selEnd == a.getAbsolutePosition(last, 0)) {
             last--; // a selection of whole lines ends at the next line's start: that line is not in it
         }
         int start = a.getAbsolutePosition(first, 0);
@@ -2607,19 +2919,24 @@ final class EditingCoordinator {
         }
         String above = a.getText(Math.max(0, start - 32_000), start);
         String out = Reindent.lines(above, lines, after, language, buffer.indentUnit(), buffer.getTabSize());
-        if (!out.equals(a.getText(start, end))) {
-            a.replaceText(start, end, out); // one edit: one undo step
-        }
-        if (selected) {
-            a.selectRange(start, start + out.length());
-        } else {
-            String line = a.getParagraph(first).getText();
-            a.moveTo(start + (line.length() - line.stripLeading().length()));
-        }
+        int text = start + out.length() - out.stripLeading().length();
+        boolean same = out.equals(a.getText(start, end)); // nothing to change: no undo step
+        return new Indenter.TabEdit(
+                start,
+                same ? start : end,
+                same ? "" : out,
+                selected ? start : text,
+                selected ? start + out.length() : text);
+    }
+
+    /** A fill command at one caret. */
+    @FunctionalInterface
+    interface FillOp {
+        Filler.@Nullable Edit apply(String text, EditorBuffer buffer, int anchor, int caret);
     }
 
     /** Shared applier for the fill commands (guarded by {@link #activeEditable()}). */
-    void applyFill(BiFunction<String, EditorBuffer, Filler.Edit> op) {
+    void applyFill(FillOp op) {
         if (!activeEditable()) {
             return;
         }
@@ -2628,7 +2945,15 @@ final class EditingCoordinator {
             return;
         }
         CodeArea area = buffer.getFocusedArea();
-        Filler.Edit edit = op.apply(area.getText(), buffer);
+        if (buffer.severalCarets()) { // two carets in one paragraph fill it once
+            EachCaret.edit(buffer, (text, anchor, caret) -> {
+                Filler.Edit e = op.apply(text, buffer, anchor, caret);
+                return e == null ? null : bare(e.from(), e.to(), e.replacement(), e.caret());
+            });
+            area.requestFocus();
+            return;
+        }
+        Filler.Edit edit = op.apply(area.getText(), buffer, area.getAnchor(), area.getCaretPosition());
         if (edit == null) {
             return; // nothing to fill / already filled
         }
@@ -2697,6 +3022,11 @@ final class EditingCoordinator {
             return;
         }
         CodeArea area = buffer.getFocusedArea();
+        if (buffer.severalCarets()) {
+            caseAtEachCaret(buffer, op);
+            area.requestFocus();
+            return;
+        }
         var sel = area.getSelection();
         int from;
         int to;
@@ -2723,6 +3053,32 @@ final class EditingCoordinator {
         area.replaceText(from, to, after);
         area.selectRange(from, from + after.length());
         area.requestFocus();
+    }
+
+    /** {@link #caseOp} at several carets: each one's selection, or the identifier it is in. */
+    private void caseAtEachCaret(EditorBuffer buffer, UnaryOperator<String> op) {
+        boolean dash = !StringCase.dashIsOperator(buffer.getLanguage());
+        AtomicBoolean target = new AtomicBoolean();
+        AtomicBoolean changed = new AtomicBoolean();
+        EachCaret.edit(buffer, (text, anchor, caret) -> {
+            int[] token = anchor != caret
+                    ? new int[] {Math.min(anchor, caret), Math.max(anchor, caret)}
+                    : StringCase.tokenAt(text, caret, dash);
+            if (token == null) {
+                return null;
+            }
+            target.set(true);
+            String before = text.substring(token[0], token[1]);
+            String after = LineEndings.toLf(op.apply(before));
+            if (after.equals(before)) {
+                return null;
+            }
+            changed.set(true);
+            return new Indenter.TabEdit(token[0], token[1], after, token[0], token[0] + after.length());
+        });
+        if (!changed.get()) {
+            host.setStatus(tr(target.get() ? "status.stringops.noChange" : "status.stringops.noTarget"));
+        }
     }
 
     /**
@@ -2960,6 +3316,11 @@ final class EditingCoordinator {
         }
         CodeArea area = buffer.getFocusedArea();
         String text = area.getText();
+        if (buffer.severalCarets() && buffer.anyCaretSelection()) {
+            transformEachSelection(buffer, text, op);
+            area.requestFocus();
+            return;
+        }
         var sel = area.getSelection();
         int from;
         int to;
@@ -2995,6 +3356,26 @@ final class EditingCoordinator {
             area.requestFollowCaret();
         }
         area.requestFocus();
+    }
+
+    /** {@link #lineTransform} on the lines of every selection, each on its own; a bare caret's line is left alone. */
+    private void transformEachSelection(EditorBuffer buffer, String text, UnaryOperator<String> op) {
+        MultiTab.Plan plan = LineBlocks.rewrite(text, buffer.caretSelections(), (s, e) -> {
+            if (s == e) {
+                return null;
+            }
+            int[] lines = LineTransforms.lineBounds(text, s, e);
+            String before = text.substring(lines[0], lines[1]);
+            String after = LineEndings.toLf(op.apply(before));
+            return after.equals(before)
+                    ? null
+                    : new Indenter.TabEdit(lines[0], lines[1], after, lines[0], lines[0] + after.length());
+        });
+        if (plan.changes().isEmpty()) {
+            host.setStatus(tr("status.stringops.noChange"));
+        } else if (NoUndoGuard.allow(buffer, tr("noUndo.op.lineTransform"))) {
+            buffer.applyPlan(plan);
+        }
     }
 
     /** {@code edit.stringOps} (`C-c x`): one picker over all string-manipulation commands (the Alt+M popup). */
@@ -3154,11 +3535,21 @@ final class EditingCoordinator {
 
     /**
      * VS Code {@code deleteWordPartLeft}/{@code Right}: delete from the caret to the next/previous subword
-     * boundary as one undoable edit. Plain delete (not the kill ring), matching VS Code. Acts on the primary
-     * caret only — like the Emacs word/sexp commands, it does not fan out to multiple carets.
+     * boundary, at every caret, as one undoable edit. Plain delete (not the kill ring), matching VS Code.
      */
     void deleteSubword(boolean forward) {
         if (!activeEditable()) {
+            return;
+        }
+        EditorBuffer buffer = host.activeBuffer();
+        if (buffer != null && buffer.severalCarets()) {
+            EachCaret.edit(buffer, (text, anchor, caret) -> {
+                int other = anchor != caret
+                        ? anchor
+                        : forward ? TextNav.nextSubwordBoundary(text, caret) : TextNav.prevSubwordBoundary(text, caret);
+                int from = Math.min(caret, other);
+                return other == caret ? null : bare(from, Math.max(caret, other), "", from);
+            });
             return;
         }
         CodeArea area = host.activeArea();

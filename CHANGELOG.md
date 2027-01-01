@@ -16,6 +16,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   command that is still running after a second is followed as a log instead, as in `kubectl logs -f api | editora -`.
   A file that is really called `-` now opens with `editora ./-`.
 
+- **Editing commands work at every caret.** With multiple cursors, Duplicate, Move, Transpose and Reindent Lines, Toggle
+  Comment, the case commands, the kill and delete commands, Fill Paragraph, and the subword, sentence, paragraph,
+  expression and bracket motions used to act at the main caret only. They now act at all of them, as one undo step.
+  Text killed at several carets is yanked back to each. Line sorts work on each selection's lines.
+- **Typing help with multiple cursors.** Enter indents, brackets and quotes close and wrap, closing brackets line up, and
+  Backspace clears empty pairs and indentation at every caret, where these used to switch off. A replayed macro types at
+  every caret too.
+- **Emacs keys for multiple cursors:** `C-c c` followed by `n` (next occurrence), `s` (skip), `a` (all), `u` (undo
+  last), `l` (split into lines) or `e` (line ends), and `C-M-up` / `C-M-down` to add a caret above or below.
 - **Agents can have the running app take their edits: `apply_changes`.** An agent that edited code can now ask Editora
   to make what runs from the project run it. A Java program under the debugger loads the edits; an app started from the
   Run pane or an IDE window that is behind its source is restarted, and the agent hears when it listens on its port
@@ -29,6 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Line commands no longer miss a line when carets are on lines that meet.** Delete Line with a caret on each of the
+  last two lines left the last one, and Delete, Indent and Outdent Lines skipped the lines only the second of two
+  selections touched when both were on one line.
 - **Stop ends a remote program debugged with GDB.** With a program under `gdbserver`, Stop could leave both the program
   and the server running: always when the program was running rather than paused, and now and then at a breakpoint on a
   busy machine. Editora now pauses the program first and lets GDB end it before closing GDB. A program that `gdbserver`
