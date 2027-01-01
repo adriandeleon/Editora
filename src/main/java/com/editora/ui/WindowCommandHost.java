@@ -70,6 +70,11 @@ final class WindowCommandHost implements WindowCommandRegistrar.Host {
     }
 
     @Override
+    public void editKeyRules() {
+        mc.keyRules.edit(mc.fileWorkflows::openPath);
+    }
+
+    @Override
     public ConfigManager config() {
         return mc.config;
     }
