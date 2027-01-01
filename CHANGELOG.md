@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The Markdown preview stays at its end while it is being updated.** When a block at the end turned out taller than
+  expected just as the preview was re-rendered, the preview could jump back up from the end.
 - **Stop ends a remote program debugged with GDB.** With a program under `gdbserver`, Stop could leave both the program
   and the server running: always when the program was running rather than paused, and now and then at a breakpoint on a
   busy machine. Editora now pauses the program first and lets GDB end it before closing GDB, also when you press Stop

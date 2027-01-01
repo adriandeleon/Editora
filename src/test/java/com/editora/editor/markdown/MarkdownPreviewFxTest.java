@@ -8,6 +8,7 @@ import java.util.Collection;
 import java.util.List;
 import javax.imageio.ImageIO;
 
+import javafx.application.Platform;
 import javafx.geometry.Bounds;
 import javafx.geometry.Insets;
 import javafx.scene.AccessibleRole;
@@ -629,7 +630,7 @@ class MarkdownPreviewFxTest {
      */
     @Test
     void aReflowAtTheEndStaysAtTheEnd() throws Exception {
-        reflowAtTheEnd(false);
+        reflowAtTheEnd(false, Meanwhile.NOTHING);
     }
 
     /**
@@ -639,10 +640,33 @@ class MarkdownPreviewFxTest {
      */
     @Test
     void aReflowAfterThePaneLearnedTheNewHeightStaysAtTheEnd() throws Exception {
-        reflowAtTheEnd(true);
+        reflowAtTheEnd(true, Meanwhile.NOTHING);
     }
 
-    private void reflowAtTheEnd(boolean paneFirst) throws Exception {
+    /**
+     * {@link #aReflowAfterThePaneLearnedTheNewHeightStaysAtTheEnd} with a re-render between that pulse and the
+     * reflow: it read the offset the pane had kept as a place short of the end and held the line at its top
+     * (macOS CI: 0.769; 0.776 here).
+     */
+    @Test
+    void aRerenderBeforeThePendingReflowStaysAtTheEnd() throws Exception {
+        reflowAtTheEnd(true, Meanwhile.RENDER);
+    }
+
+    /** The end reached while a reflow measured less than a pixel short of it is pending is the end (0.80 before). */
+    @Test
+    void theEndReachedWithAReflowPendingIsKept() throws Exception {
+        reflowAtTheEnd(true, Meanwhile.OLDER_REFLOW);
+    }
+
+    /** What else happens around the reflow in {@link #reflowAtTheEnd}. */
+    private enum Meanwhile {
+        NOTHING,
+        RENDER,
+        OLDER_REFLOW
+    }
+
+    private void reflowAtTheEnd(boolean paneFirst, Meanwhile meanwhile) throws Exception {
         StringBuilder md = new StringBuilder();
         for (int i = 0; i < 80; i++) {
             md.append("Paragraph ").append(i).append("\n\n");
@@ -664,6 +688,14 @@ class MarkdownPreviewFxTest {
             MarkdownPreview preview = preview(buffer);
             EditorFx.setField(preview, "anchorLine", preview.topLine());
             EditorFx.setField(preview, "anchorUntil", System.nanoTime() + 60_000_000_000L);
+            if (meanwhile == Meanwhile.OLDER_REFLOW) {
+                pane.setVvalue(1 - 0.5 / preview.scrollY()); // half a pixel short of the end
+                EditorFx.call(preview, "reflow", new Class<?>[] {double.class}, 0.0);
+                pane.setVvalue(pane.getVmax());
+            } else if (meanwhile == Meanwhile.RENDER) { // parsed by now: its turn comes before the reflow's
+                MarkdownPreview.Plan plan = MarkdownPreview.plan(md.toString(), null);
+                Platform.runLater(() -> preview.show(plan, url -> {}, null, MarkdownPreview.KEEP_VIEW));
+            }
             // What a block in view measured taller does: the document grows, nothing above the top moved.
             StackPane root = EditorFx.field(preview(buffer), "root");
             root.setPadding(new Insets(0, 0, 300, 0));
