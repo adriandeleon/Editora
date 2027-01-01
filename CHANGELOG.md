@@ -9,9 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Settings sync can carry your keyboard macros.** **Settings → Sync → Macros** keeps the macros you named the same on
-  every computer. It is off until you turn it on, because a macro holds the text typed while it was recorded; the unnamed
-  last recording is never synced.
+- **Run any shell command on the selection.** *Shell: Filter Selection Through Command…* (`M-|` in the Emacs keymap)
+  replaces each selection, or the whole file, with what a command such as `sort | uniq` or `jq .` makes of it, as one
+  undo step. *Insert Command Output…* (`M-!`) puts what a command prints at every cursor, and *Send Selection to
+  Command…* only shows it. They run where the file is, on a remote host too. A command that fails changes nothing.
 - **Keys that depend on where you are.** A key rule gives a key a command only for a language, a file name, a selection,
   several cursors, a read-only file or a debug session, such as `C-c C-c` running the file in
   Python only. **Keymap: Edit Key Rules** opens the file, and saving it applies it.
@@ -27,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Run pane or an IDE window that is behind its source is restarted, and the agent hears when it listens on its port
   again, or gets its exit code and output when it does not come up. The Editora Agent asks you before a restart; Claude
   Code, Codex and other agents get the tool from Editora's MCP server.
+- **Settings sync can carry your keyboard macros.** **Settings → Sync → Macros** keeps the macros you named the same on
+  every computer. It is off until you turn it on, because a macro holds the text typed while it was recorded; the unnamed
+  last recording is never synced.
 - **The ADE's Run pane says when a running app is behind its source, and restarts it.** An app's row now says how many
   source files changed since it started (*3 files changed since it started*; the tooltip names the latest), for every
   language. **Restart** stops an app started from the Run pane or by an IDE window, waits until it has ended, and starts
@@ -39,8 +43,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Turning a kind of data on in Settings Sync no longer deletes it.** A kind that was switched off while another computer
-  sent changes looked emptied here when it was switched on again, and was removed from the repository and every computer.
 - **Your own CodeLLDB remote configuration no longer gives up on a good connection.** An `lldb` configuration in
   `launch.json` that connects with `gdb-remote` or `process connect` in its `processCreateCommands` could fail at once
   with "Process is not valid" on a busy machine, as **Attach to Remote Program…** once did. The connection now waits
@@ -65,6 +67,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The ADE sees what a turn changed in a folder reached through a link.** In a project opened through a symbolic
   link (or under one, as `/var` is on macOS), a file an agent changed with a command was missing from the turn's
   **Diff** and from **Rewind**, because Git names the folder by its real path and the two were compared as text.
+- **Turning a kind of data on in Settings Sync no longer deletes it.** A kind that was switched off while another computer
+  sent changes looked emptied here when it was switched on again, and was removed from the repository and every computer.
 - **A review finding's Fix and Dismiss stay in view in the ADE's Diff pane and Review mode.** Under a hunk with a long
   code line, the finding's card was as wide as that line, so its buttons and the end of its text were off the pane. The
   card, and Review mode's comment field, are now as wide as what shows, wrap their text, and stay in place while the

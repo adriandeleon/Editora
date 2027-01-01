@@ -75,3 +75,25 @@ The same goes for a local project whose tools run
 container's or distribution's paths, so a tool that opens a program on this
 machine (`open`, `code`, `explorer.exe`) is not found there. Until you allow
 that container or distribution, or with the switch off, tools run here.
+
+## One-off shell commands
+
+For a command you need once, there is nothing to set up. Three commands ask for
+a command line and run it through a shell, so pipes and quotes work:
+
+| Command | Emacs keymap | What it does |
+| --- | --- | --- |
+| *Shell: Filter Selection Through Command…* (`shell.filter`) | `M-\|` | Replaces each selection with what the command makes of it; with nothing selected, the whole file |
+| *Shell: Insert Command Output…* (`shell.insertOutput`) | `M-!` | Puts what the command prints at every cursor |
+| *Shell: Send Selection to Command…* (`shell.sendSelection`) | | Gives the command the selection, or the whole file, and shows what it prints in the External Tools window; the file is not changed |
+
+Select some lines, run *Filter Selection Through Command…* and type
+`sort | uniq` or `jq .`. With several selections the command runs once for
+each, up to 200, and the result is one undo step. The prompt offers the last
+command again. In the other keymaps, run them from the palette or the **Edit**
+menu, or [give them a key](/docs/keymaps).
+
+The shell is bash (or `sh`) on Linux and macOS, `cmd` on Windows, and the
+host's `sh` for a remote file. The command starts in the file's folder. If it
+fails, prints nothing, runs longer than 2 minutes, or you change the file before
+it ends, the file is left as it is and the status line says why.
