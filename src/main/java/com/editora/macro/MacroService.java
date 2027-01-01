@@ -17,6 +17,9 @@ public final class MacroService {
     /** Command-id prefix for a saved macro's synthetic run command. */
     public static final String RUN_PREFIX = "macro.run.";
 
+    /** The one {@code macro.*} command that is a step of a macro: each pass inserts the next number. */
+    public static final String INSERT_COUNTER = "macro.insertCounter";
+
     /** The cycle-check key of the unsaved last recording (it has no id). */
     public static final String LAST_KEY = "\u0000last";
 
@@ -24,6 +27,7 @@ public final class MacroService {
     private final Runnable save;
     private final MacroRecorder recorder = new MacroRecorder();
     private final MacroPlayer player = new MacroPlayer();
+    private final MacroCounter counter = new MacroCounter();
     /** The macro just recorded in this window — the target of "replay last" until another is recorded. */
     private @Nullable Macro lastMacro;
     /**
@@ -43,6 +47,10 @@ public final class MacroService {
         return player;
     }
 
+    public MacroCounter counter() {
+        return counter;
+    }
+
     public boolean isRecording() {
         return recorder.isRecording();
     }
@@ -53,6 +61,7 @@ public final class MacroService {
 
     public void startRecording() {
         consequence = false;
+        counter.restart();
         recorder.start();
     }
 
@@ -81,8 +90,9 @@ public final class MacroService {
 
     /**
      * Records an executed command. Ignored while replaying (replay is never recorded), for the
-     * {@code macro.*} control commands and {@code palette.show} (so recording via the palette captures the
-     * chosen command, not the act of opening the palette), and for a command that ran as the consequence of
+     * {@code macro.*} control commands other than {@link #INSERT_COUNTER}, for {@code palette.show} (so
+     * recording via the palette captures the chosen command, not the act of opening the palette), and for a
+     * command that ran as the consequence of
      * a recorded key (see {@link #consequence}).
      *
      * <p>A saved macro's own {@code macro.run.<id>} command is a legitimate step, but it is recorded by
@@ -93,7 +103,7 @@ public final class MacroService {
         if (!recorder.isRecording()
                 || player.isPlaying()
                 || id == null
-                || id.startsWith("macro.")
+                || id.startsWith("macro.") && !id.equals(INSERT_COUNTER)
                 || id.equals("palette.show")
                 || consequence) {
             return;

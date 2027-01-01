@@ -1,7 +1,9 @@
 package com.editora.ui;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
 
@@ -23,6 +25,7 @@ import com.editora.command.CommandRegistry;
 import com.editora.command.MacroCapture;
 import com.editora.command.TextInputKeymap;
 import com.editora.config.ConfigManager;
+import com.editora.editops.Indenter;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.UiZoom;
 import com.editora.macro.Macro;
@@ -295,6 +298,8 @@ final class MacroCoordinator implements MacroCapture {
         registry.register(Command.of("macro.cancelRecording", this::cancelRecordingCommand));
         registry.register(Command.of("macro.replayLast", () -> replayLast(countArgument())));
         registry.register(Command.of("macro.replayLastN", this::replayLastN));
+        registry.register(Command.of(MacroService.INSERT_COUNTER, this::insertCounter));
+        registry.register(Command.of("macro.setCounter", this::setCounter));
         registry.register(Command.of("macro.nameAndSave", this::nameAndSave));
         registry.register(Command.of("macro.runSaved", this::runSaved));
         registry.register(Command.of("macro.deleteSaved", this::deleteSaved));
@@ -428,6 +433,58 @@ final class MacroCoordinator implements MacroCapture {
                 tr("palette.macro.countPrompt", MAX_REPLAY_TIMES),
                 "1",
                 s -> replayLast(MacroReplay.parseTimes(s, MAX_REPLAY_TIMES)));
+    }
+
+    /** Types the counter's number at the caret; at several carets each gets its own, from the top down. */
+    private void insertCounter() {
+        EditorBuffer buffer = host.activeBuffer();
+        if (buffer == null || !buffer.isEditable()) {
+            host.setStatus(tr("status.macro.counterCannotInsert"));
+            return;
+        }
+        Map<Integer, String> numbers = new HashMap<>();
+        buffer.caretSelections().stream()
+                .map(selection -> Math.min(selection[0], selection[1]))
+                .distinct()
+                .sorted()
+                .forEach(at -> numbers.put(at, service.counter().take()));
+        buffer.atEachCaret((text, from, to) -> {
+            String number = numbers.getOrDefault(Math.min(from, to), "");
+            int end = Math.min(from, to) + number.length();
+            return new Indenter.TabEdit(Math.min(from, to), Math.max(from, to), number, end, end);
+        });
+    }
+
+    /**
+     * Asks where the counter starts. Neither the command nor what is typed here is recorded: replayed, it would set
+     * the counter back on every pass.
+     */
+    private void setCounter() {
+        if (host.overlayHost() == null) {
+            return;
+        }
+        TextField field = new TextField(service.counter().written());
+        field.setPrefColumnCount(32);
+        TextInputKeymap.installShared(field);
+        VBox body = UiZoom.spacing(new VBox(new Label(tr("palette.macro.counterPrompt")), field), 6);
+        body.getProperties().put(OPAQUE, Boolean.TRUE);
+        OverlayInput.showSubmitting(
+                host.overlayHost(),
+                tr("command.macro.setCounter"),
+                body,
+                field,
+                tr("dialog.ok"),
+                null,
+                submission -> {
+                    if (!service.counter().set(field.getText())) {
+                        submission.failed(tr("palette.macro.counterInvalid"));
+                        return;
+                    }
+                    submission.done();
+                    host.setStatus(
+                            tr("status.macro.counterSet", service.counter().written()));
+                },
+                false);
     }
 
     private void nameAndSave() {

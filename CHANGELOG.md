@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A counter for keyboard macros.** **Macro: Insert Counter** types a number and counts on, so each replay writes the
+  next one; **Macro: Set Counter…** chooses the start, the step and leading zeros (`001`, `10 +10`). With several cursors
+  each gets its own number. `C-x C-k C-i` and `C-x C-k C-c` in the Emacs keymap.
 - **`editora --wait` works as git's editor.** `--wait` (`-w`) keeps the command running until the files it opened are
   closed, so `git config --global core.editor "editora --wait"` and `EDITOR="editora --wait"` work; with `--diff-ui`
   it waits for the diff window, for `git difftool`. When no editor is running, one is started and stays open.
