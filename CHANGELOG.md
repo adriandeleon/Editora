@@ -79,6 +79,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   busy machine. Editora now pauses the program first and lets GDB end it before closing GDB, also when you press Stop
   right after Continue. A program that `gdbserver`
   had attached to (`--attach`) is let go and runs on.
+- **A guest's huge paste no longer breaks a live session.** In Live Collaboration, a guest pasting more than one message
+  can carry (32 MB) lost the connection, and each reconnect sent the paste again until Editora gave up. The guest now
+  stays in the session with the host's text, and a comparison opens with what they had pasted.
 - **Clearing a breakpoint and pressing Continue no longer ends an Electron app.** With the breakpoint on a `return`,
   the app could die on the spot with exit code 133: vscode-js-debug resumed it before it removed the breakpoint, which
   crashes the V8 of Electron 45. Continue and the steps now wait until breakpoints you just changed are in place, in
