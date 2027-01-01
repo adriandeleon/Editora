@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **One question for all unsaved files.** Quitting, closing a window or closing several tabs with more than one unsaved
+  file now asks once, naming the files: *Save All*, *Discard All*, or *Ask About Each*. Quitting asks once for all
+  windows together.
 - **`editora --wait` works as git's editor.** `--wait` (`-w`) keeps the command running until the files it opened are
   closed, so `git config --global core.editor "editora --wait"` and `EDITOR="editora --wait"` work; with `--diff-ui`
   it waits for the diff window, for `git difftool`. When no editor is running, one is started and stays open.

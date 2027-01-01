@@ -175,18 +175,38 @@ final class WindowTabActions {
         mc.setStatus(tr("status.reopenClosed.none"));
     }
 
+    /** Closes each tab in {@code targets} (a snapshot), asking once when several of them are unsaved. */
+    private void closeTabs(List<Tab> targets) {
+        List<Tab> unsaved = mc.closes.unsavedTabs(targets);
+        switch (CloseCoordinator.askAboutAll(mc.stage, mc.closes.titles(unsaved))) {
+            case EACH -> closeEach(targets);
+            case SAVE -> mc.closes.saveAll(unsaved, () -> closeEach(stillOpen(targets)));
+            case DISCARD -> {
+                mc.closes.discardAll(unsaved, new CloseCoordinator.ApprovalState()); // stops a save on its way
+                for (Tab tab : unsaved) {
+                    rememberClosed(tab);
+                    mc.editorArea.remove(tab);
+                }
+                closeEach(stillOpen(targets));
+            }
+            case CANCEL -> {}
+        }
+    }
+
+    private List<Tab> stillOpen(List<Tab> tabs) {
+        return tabs.stream().filter(t -> mc.editorArea.tabs().contains(t)).toList();
+    }
+
     /**
-     * Closes each tab in {@code targets} (a snapshot), prompting for dirty buffers and stopping if
+     * Closes each tab in {@code targets}, prompting for dirty buffers and stopping if
      * the user cancels — mirroring the window-close coordinator.
      */
-    private void closeTabs(List<Tab> targets) {
+    private void closeEach(List<Tab> targets) {
         for (int i = 0; i < targets.size(); i++) {
             Tab tab = targets.get(i);
             // A Save picked in a question writes off the FX thread: the batch goes on from this tab once it has landed.
             List<Tab> fromHere = List.copyOf(targets.subList(i, targets.size()));
-            Runnable afterSave = () -> closeTabs(fromHere.stream()
-                    .filter(t -> mc.editorArea.tabs().contains(t))
-                    .toList());
+            Runnable afterSave = () -> closeEach(stillOpen(fromHere));
             if (tab.getUserData() instanceof TerminalEditorTab terminal) {
                 mc.terminalCoordinator.requestClose(terminal); // asks when its shell is running something
                 continue;
