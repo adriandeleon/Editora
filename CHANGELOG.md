@@ -57,6 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A privacy policy.** [editora-project.dev/privacy](https://editora-project.dev/privacy/) lists what Editora keeps on
+  your computer, for how long and how to delete it, and what it sends to whom. The FAQ and the winget package link to it.
 - **Internal: RichTextFX 0.11.8 (fork 0.11.8-inlay.1) and Flowless 0.7.5.** The editor control takes in upstream's
   fixes, among them empty lines that picked up the style before them, and null characters at the end of pasted text.
   Flowless 0.7.5 includes the typing change Editora kept a fork for, so that fork is gone.

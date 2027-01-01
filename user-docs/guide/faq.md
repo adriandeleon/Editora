@@ -52,6 +52,9 @@ repository that you name and own, and nowhere else.
 
 Plugins you install run with full access and can do their own thing (see below).
 
+The [privacy policy](https://editora-project.dev/privacy/) has the whole list, with what Editora
+keeps on your computer, for how long, and how to delete it.
+
 ## Which platforms are supported?
 
 macOS (Intel & Apple Silicon), Windows (x64), and Linux (x64 & arm64).
