@@ -807,6 +807,18 @@ public final class DapClient implements IDebugProtocolClient {
         this.endsProgramByQuitting = quits;
     }
 
+    /** How long the end of the session waits for the answer to {@code disconnect} before the adapter is killed. */
+    private volatile long disconnectWaitMillis = DISCONNECT_FLUSH_MILLIS;
+
+    /**
+     * Gives the adapter time to answer {@code disconnect}, since it ends its program first and nothing else would:
+     * CodeLLDB on a debug server. Killed after the usual moment, it left the server and the program running. Call
+     * before the session ends.
+     */
+    public void setEndsProgramBeforeAnswering() {
+        this.disconnectWaitMillis = TERMINATE_WAIT_MILLIS;
+    }
+
     /** When the adapter is killed though it has not quit yet ({@link System#nanoTime}); 0 before the session ends. */
     private volatile long quitDeadline;
 
@@ -3958,7 +3970,7 @@ public final class DapClient implements IDebugProtocolClient {
             // the bytes to leave matters on Windows: closing a socket that still has unread input resets the
             // connection, and a reset discards what the adapter has not read yet — the disconnect itself.
             try {
-                disconnect.get(quitDeadline == 0 ? DISCONNECT_FLUSH_MILLIS : quitMillisLeft(), TimeUnit.MILLISECONDS);
+                disconnect.get(quitDeadline == 0 ? disconnectWaitMillis : quitMillisLeft(), TimeUnit.MILLISECONDS);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             } catch (ExecutionException | TimeoutException e) {

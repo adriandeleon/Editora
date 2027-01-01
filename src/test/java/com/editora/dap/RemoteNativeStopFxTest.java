@@ -29,14 +29,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Stop on a GDB session attached to a debug server ends the program there. GDB does that by quitting, after it has
+ * Stop on a session attached to a debug server ends the program there, on GDB and on CodeLLDB. GDB does that by quitting, after it has
  * answered {@code disconnect}, and cannot quit while the program runs: Editora killed it first, and gdbserver and the
- * program were left running (the nightly's {@code RemoteNativeAttachProbeFxTest}, 2026-12-30). On {@link
- * StandInRemoteGdb}; the probe checks the same on the real GDB.
+ * program were left running (the nightly's {@code RemoteNativeAttachProbeFxTest}, 2026-12-30). CodeLLDB
+ * ends the program before it answers, and was killed when that took longer than a moment. On {@link
+ * StandInRemoteDebugger}; the probe runs the real ones.
  */
 @Tag("fx")
-@DisabledOnOs(OS.WINDOWS) // the stand-in GDB is started by a shell script
-class RemoteGdbStopFxTest {
+@DisabledOnOs(OS.WINDOWS) // the stand-in debugger is started by a shell script
+class RemoteNativeStopFxTest {
 
     @BeforeAll
     static void bootToolkit() throws Exception {
@@ -99,42 +100,68 @@ class RemoteGdbStopFxTest {
     @Test
     void stopPausesARunningProgramSoThatGdbCanEndIt() throws Exception {
         Path ended = attach("running");
-        Await.until(
-                () -> dap.remoteEntryPending
-                        && dap.state() == DapManager.State.RUNNING
-                        && dap.remoteEntryPasses < SessionEvents.REMOTE_ENTRY_PASSES,
-                "the program to run on from the server's hold",
-                Duration.ofSeconds(30));
+        awaitRunning();
 
         stopAndAwaitExit();
 
         assertTrue(Files.exists(ended), "GDB could quit, and ended the remote program");
     }
 
-    /** Attaches the stand-in GDB; the file it writes once it has ended the program. */
-    private Path attach(String program) throws Exception {
+    /** Before: CodeLLDB had a quarter of a second to end the program, then it was killed. */
+    @Test
+    void stopLetsCodelldbTakeItsTimeToEndTheProgram() throws Exception {
         Path ended = dir.resolve("ended.txt");
         Path source = Files.writeString(dir.resolve("tally.c"), "int main(void) { return 0; }\n");
-        Path gdb = dir.resolve("gdb");
-        Files.writeString(gdb, """
-                #!/bin/sh
-                # GDB has answered and quits: ending the remote program takes it a moment
-                '%s' -XX:TieredStopAtLevel=1 -cp '%s' %s '%s' %s && sleep 0.7 && echo ended > '%s'
-                """.formatted(
+        locate(DebugLanguages.CPP, "codelldb", "exec %s '%s' running '%s' \"$@\"".formatted(standIn(), source, ended));
+        onFx(() -> dap.startExternal(
+                source, DebugLanguages.CPP, RemoteNativeAttach.codelldb("/there/tally", "board:2345", false)));
+        awaitRunning();
+
+        stopAndAwaitExit();
+
+        assertTrue(Files.exists(ended), "CodeLLDB was let end the remote program before it was killed");
+    }
+
+    private void awaitRunning() throws Exception {
+        Await.until(
+                () -> dap.remoteEntryPending
+                        && dap.state() == DapManager.State.RUNNING
+                        && dap.remoteEntryPasses < SessionEvents.REMOTE_ENTRY_PASSES,
+                "the program to run on from the server's hold",
+                Duration.ofSeconds(30));
+    }
+
+    /** The command that runs {@link StandInRemoteDebugger}, for a shell script. */
+    private static String standIn() throws Exception {
+        return "'%s' -XX:TieredStopAtLevel=1 -cp '%s' %s"
+                .formatted(
                         Path.of(System.getProperty("java.home"), "bin", "java"),
-                        Path.of(StandInRemoteGdb.class
+                        Path.of(StandInRemoteDebugger.class
                                 .getProtectionDomain()
                                 .getCodeSource()
                                 .getLocation()
                                 .toURI()),
-                        StandInRemoteGdb.class.getName(),
-                        source,
-                        program,
-                        ended));
-        Files.setPosixFilePermissions(gdb, PosixFilePermissions.fromString("rwxr-xr-x"));
+                        StandInRemoteDebugger.class.getName());
+    }
+
+    /** Has {@code language}'s debugger be a shell script {@code name} that runs {@code command}. */
+    private void locate(DebugLanguage language, String name, String command) throws Exception {
+        Path script = Files.writeString(dir.resolve(name), "#!/bin/sh\n" + command + "\n");
+        Files.setPosixFilePermissions(script, PosixFilePermissions.fromString("rwxr-xr-x"));
         CompletableFuture<Boolean> found = new CompletableFuture<>();
-        onFx(() -> dap.configureExternal(DebugLanguages.GDB, true, gdb.toString(), found::complete));
-        assertTrue(found.get(30, TimeUnit.SECONDS), "the stand-in GDB is found");
+        onFx(() -> dap.configureExternal(language, true, script.toString(), found::complete));
+        assertTrue(found.get(30, TimeUnit.SECONDS), "the stand-in debugger is found");
+    }
+
+    /** Attaches the stand-in GDB; the file it writes once it has ended the program. */
+    private Path attach(String program) throws Exception {
+        Path ended = dir.resolve("ended.txt");
+        Path source = Files.writeString(dir.resolve("tally.c"), "int main(void) { return 0; }\n");
+        // GDB has answered and quits: ending the remote program takes it a moment
+        locate(
+                DebugLanguages.GDB,
+                "gdb",
+                "%s '%s' %s && sleep 0.7 && echo ended > '%s'".formatted(standIn(), source, program, ended));
         onFx(() -> dap.startExternal(source, DebugLanguages.GDB, RemoteNativeAttach.gdb("/there/tally", "board:2345")));
         return ended;
     }
