@@ -97,6 +97,22 @@ class KeyRulesTest {
         assertEquals(List.of("4: key \"x\"", "5: selecton", "6: command"), parsed.problems());
     }
 
+    @ParameterizedTest
+    @CsvSource({"C-F12, C-f12", "M-C-x, C-M-x", "S-F4, S-f4", "C-K C-S-Enter, C-k C-S-enter", "C--, C--"})
+    void aKeyIsReadHoweverItIsSpelled(String written, String fires) {
+        KeyRules.Parsed parsed = KeyRules.parse("[{\"key\": \"" + written + "\", \"command\": \"a\"}]");
+        assertEquals(List.of(), parsed.problems());
+        assertEquals("a", parsed.rules().commandFor(fires, facts));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "x", "S-a", "space", "C-nokey", "Ctrl+T", "C-x C-nokey"})
+    void aKeyThatCannotFireIsReported(String written) {
+        KeyRules.Parsed parsed = KeyRules.parse("[{\"key\": \"" + written + "\", \"command\": \"a\"}]");
+        assertTrue(parsed.rules().isEmpty());
+        assertEquals(List.of("1: key \"" + written + "\""), parsed.problems());
+    }
+
     @Test
     void aFileThatIsNoListHasNoRules() {
         assertTrue(KeyRules.parse("").problems().isEmpty());

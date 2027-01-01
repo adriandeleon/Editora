@@ -1,11 +1,18 @@
 package com.editora.command;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Collectors;
+
+import javafx.scene.input.KeyCode;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.json.JsonReadFeature;
@@ -102,10 +109,11 @@ public final class KeyRules {
             int number = 0;
             for (JsonNode node : root) {
                 number++;
-                String key = node.path("key").asText("").strip().replaceAll("\\s+", " ");
+                String written = node.path("key").asText("").strip();
                 try {
-                    if (key.isEmpty() || KeybindingEdits.typesText(key)) {
-                        throw new IllegalArgumentException("key \"" + key + "\"");
+                    String key = canonical(written);
+                    if (key == null || KeybindingEdits.typesText(key)) {
+                        throw new IllegalArgumentException("key \"" + written + "\"");
                     }
                     if (!node.path("command").isTextual()) {
                         throw new IllegalArgumentException("command");
@@ -126,4 +134,42 @@ public final class KeyRules {
         }
         return new Parsed(new KeyRules(rules), problems);
     }
+
+    /** Every key name the dispatcher can report. */
+    private static final Set<String> KEY_NAMES =
+            Arrays.stream(KeyCode.values()).map(KeyDispatcher::keyName).collect(Collectors.toUnmodifiableSet());
+
+    /**
+     * {@code written} as the dispatcher spells it, in lower case and with the modifiers in its order ({@code M-C-F4}
+     * is {@code C-M-f4}), or null when it names a key there is not. Spelled another way it would never fire.
+     */
+    private static @Nullable String canonical(String written) {
+        List<String> tokens = new ArrayList<>();
+        for (String token : written.split("\\s+")) {
+            String key = token;
+            Set<String> held = new HashSet<>();
+            boolean more = true;
+            while (more) {
+                more = false;
+                for (String modifier : MODIFIERS) {
+                    if (key.startsWith(modifier) && key.length() > modifier.length()) {
+                        key = key.substring(modifier.length());
+                        held.add(modifier);
+                        more = true;
+                    }
+                }
+            }
+            key = key.toLowerCase(Locale.ROOT);
+            if (!KEY_NAMES.contains(key)) {
+                return null;
+            }
+            StringBuilder spelled = new StringBuilder();
+            MODIFIERS.stream().filter(held::contains).forEach(spelled::append);
+            tokens.add(spelled.append(key).toString());
+        }
+        return String.join(" ", tokens);
+    }
+
+    /** The modifiers in the order the dispatcher writes them. */
+    private static final List<String> MODIFIERS = List.of("C-", "M-", "Cmd-", "S-");
 }
