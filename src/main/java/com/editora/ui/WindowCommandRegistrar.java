@@ -31,6 +31,7 @@ import com.editora.dap.DapManager;
 import com.editora.download.Downloads;
 import com.editora.editops.EmacsEdits;
 import com.editora.editops.KillRing;
+import com.editora.editops.LineBlocks;
 import com.editora.editops.LineOps;
 import com.editora.editops.LineTransforms;
 import com.editora.editops.Rectangle;
@@ -50,7 +51,6 @@ import com.editora.process.Relaunch;
 import com.editora.snippet.SnippetManager;
 import com.editora.text.HtmlElements;
 import com.editora.text.UserLanguages;
-import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.NavigationActions.SelectionPolicy;
 import org.jspecify.annotations.Nullable;
 
@@ -3889,14 +3889,24 @@ final class WindowCommandRegistrar {
         host.registry()
                 .register(Command.of(
                         "edit.duplicateLine",
-                        () -> host.editing().lineOp(LineOps::duplicateLine, LineOps::duplicateLines)));
+                        () -> host.editing()
+                                .lineOp(LineOps::duplicateLine, LineOps::duplicateLines, LineBlocks::duplicate)));
         host.registry()
                 .register(Command.of(
-                        "edit.moveLineUp", () -> host.editing().moveLines(LineOps::moveLineUp, LineOps::moveLinesUp)));
+                        "edit.moveLineUp",
+                        () -> host.editing()
+                                .moveLines(
+                                        LineOps::moveLineUp,
+                                        LineOps::moveLinesUp,
+                                        (t, c) -> LineBlocks.move(t, c, false))));
         host.registry()
                 .register(Command.of(
                         "edit.moveLineDown",
-                        () -> host.editing().moveLines(LineOps::moveLineDown, LineOps::moveLinesDown)));
+                        () -> host.editing()
+                                .moveLines(
+                                        LineOps::moveLineDown,
+                                        LineOps::moveLinesDown,
+                                        (t, c) -> LineBlocks.move(t, c, true))));
         // Emacs fill commands: re-wrap paragraphs to the fill column (M-q / fill-region / set-fill-column).
         host.registry().register(Command.of("edit.fillParagraph", host.editing()::fillParagraph));
         host.registry().register(Command.of("edit.fillRegion", host.editing()::fillRegion));
@@ -4018,14 +4028,7 @@ final class WindowCommandRegistrar {
         // C-a: smart line start — first press to the beginning of the line's text (first non-whitespace),
         // a second press toggles to the true line start (column 0).
         host.registry().register(Command.of("nav.lineStart", () -> {
-            if (host.editing()
-                    .multiCaretMove(
-                            b -> b.multiMoveLineBoundary(false, host.editing().markActive()))) {
-                return;
-            }
-            host.editing()
-                    .moveAndFollow(
-                            a -> a.moveTo(TextNav.smartLineStart(a.getText(), a.getCaretPosition()), host.selPolicy()));
+            host.editing().moveTo(TextNav::smartLineStart);
         }));
         host.registry().register(Command.of("nav.lineEnd", () -> {
             if (host.editing()
@@ -4104,19 +4107,9 @@ final class WindowCommandRegistrar {
                             host.editing().prevWordBoundary(a.getText(), a.getCaretPosition()), host.selPolicy()));
         }));
         host.registry()
-                .register(Command.of(
-                        "nav.subwordForward",
-                        () -> host.editing()
-                                .moveAndFollow(a -> a.moveTo(
-                                        TextNav.nextSubwordBoundary(a.getText(), a.getCaretPosition()),
-                                        host.selPolicy()))));
+                .register(Command.of("nav.subwordForward", () -> host.editing().moveTo(TextNav::nextSubwordBoundary)));
         host.registry()
-                .register(Command.of(
-                        "nav.subwordBackward",
-                        () -> host.editing()
-                                .moveAndFollow(a -> a.moveTo(
-                                        TextNav.prevSubwordBoundary(a.getText(), a.getCaretPosition()),
-                                        host.selPolicy()))));
+                .register(Command.of("nav.subwordBackward", () -> host.editing().moveTo(TextNav::prevSubwordBoundary)));
         host.registry()
                 .register(Command.of(
                         "edit.deleteSubwordForward", () -> host.editing().deleteSubword(true)));
@@ -4134,47 +4127,26 @@ final class WindowCommandRegistrar {
             }
         }));
         host.registry()
-                .register(Command.of(
-                        "nav.backToIndentation",
-                        () -> host.editing()
-                                .moveAndFollow(a -> a.moveTo(
-                                        TextNav.backToIndentation(a.getText(), a.getCaretPosition()),
-                                        host.selPolicy()))));
+                .register(
+                        Command.of("nav.backToIndentation", () -> host.editing().moveTo(TextNav::backToIndentation)));
         host.registry()
-                .register(Command.of(
-                        "nav.paragraphForward",
-                        () -> host.editing()
-                                .moveAndFollow(a -> a.moveTo(
-                                        TextNav.forwardParagraph(a.getText(), a.getCaretPosition()),
-                                        host.selPolicy()))));
+                .register(
+                        Command.of("nav.paragraphForward", () -> host.editing().moveTo(TextNav::forwardParagraph)));
         host.registry()
-                .register(Command.of(
-                        "nav.paragraphBackward",
-                        () -> host.editing()
-                                .moveAndFollow(a -> a.moveTo(
-                                        TextNav.backwardParagraph(a.getText(), a.getCaretPosition()),
-                                        host.selPolicy()))));
+                .register(
+                        Command.of("nav.paragraphBackward", () -> host.editing().moveTo(TextNav::backwardParagraph)));
         host.registry()
-                .register(Command.of(
-                        "nav.sentenceForward",
-                        () -> host.editing()
-                                .moveAndFollow(a -> a.moveTo(
-                                        TextNav.forwardSentence(a.getText(), a.getCaretPosition()),
-                                        host.selPolicy()))));
+                .register(Command.of("nav.sentenceForward", () -> host.editing().moveTo(TextNav::forwardSentence)));
         host.registry()
-                .register(Command.of(
-                        "nav.sentenceBackward",
-                        () -> host.editing()
-                                .moveAndFollow(a -> a.moveTo(
-                                        TextNav.backwardSentence(a.getText(), a.getCaretPosition()),
-                                        host.selPolicy()))));
+                .register(
+                        Command.of("nav.sentenceBackward", () -> host.editing().moveTo(TextNav::backwardSentence)));
         host.registry().register(Command.of("nav.recenter", host.editing()::recenterCaret));
         host.registry().register(Command.of("edit.setMark", host.editing()::setMark));
         host.registry().register(Command.of("edit.exchangePointAndMark", host.editing()::exchangePointAndMark));
         host.registry().register(Command.of("edit.popMark", host.editing()::popMark));
         host.registry().register(Command.of(KeyDispatcher.UNIVERSAL_ARGUMENT, () -> {}));
         host.registry()
-                .register(Command.of("edit.deleteChar", () -> host.editing().withArea(CodeArea::deleteNextChar)));
+                .register(Command.of("edit.deleteChar", () -> host.editing().deleteChar()));
         host.registry()
                 .register(Command.of(
                         "edit.killWord",

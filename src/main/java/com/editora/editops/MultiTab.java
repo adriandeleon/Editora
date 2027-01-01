@@ -61,7 +61,6 @@ public final class MultiTab {
     public static @Nullable Plan plan(List<int[]> carets, boolean shift, CaretEdits edits) {
         int n = carets.size();
         Indenter.TabEdit[] wanted = new Indenter.TabEdit[n];
-        List<Integer> order = new ArrayList<>(n);
         for (int i = 0; i < n; i++) {
             int anchor = carets.get(i)[0];
             int caret = carets.get(i)[1];
@@ -70,11 +69,23 @@ public final class MultiTab {
                 return null;
             }
             wanted[i] = edit;
+        }
+        return plan(carets, wanted);
+    }
+
+    /**
+     * As {@link #plan(List, boolean, CaretEdits)} for edits already worked out, one per caret. Two deletions that
+     * reach into each other (Kill Word backwards from two places in one word) become one that covers both; any
+     * other edit that reaches into an earlier one is dropped and its caret rides along.
+     */
+    public static Plan plan(List<int[]> carets, Indenter.TabEdit[] wanted) {
+        int n = carets.size();
+        List<Integer> order = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) {
             order.add(i);
         }
         order.sort(Comparator.comparingInt((Integer i) -> wanted[i].from()).thenComparingInt(i -> wanted[i].to()));
 
-        // Accept each edit that does not reach into one already accepted.
         int[] changeIndex = new int[n];
         Arrays.fill(changeIndex, -1);
         List<Change> changes = new ArrayList<>(n);
@@ -89,9 +100,29 @@ public final class MultiTab {
                 changes.add(new Change(e.from(), e.to(), e.replacement()));
                 lastFrom = e.from();
                 lastTo = e.to();
+            } else if (real && e.to() > lastTo && e.replacement().isEmpty()) {
+                Change last = changes.getLast();
+                if (last.replacement().isEmpty()) {
+                    changes.set(changes.size() - 1, new Change(last.from(), e.to(), ""));
+                    lastTo = e.to();
+                }
             }
         }
+        return new Plan(changes, ranges(carets, wanted, changes, changeIndex));
+    }
 
+    /**
+     * Where every caret lands once {@code changes} (disjoint, ascending) are made: a caret whose own edit is change
+     * {@code changeIndex[i]} gets that edit's selection, one whose edit changes nothing the place it asked for, and
+     * one with no edit of its own ({@code wanted[i]} null, or dropped) stays with its text.
+     */
+    static List<Range> ranges(
+            List<int[]> carets, Indenter.@Nullable TabEdit[] wanted, List<Change> changes, int[] changeIndex) {
+        int n = carets.size();
+        int[] grown = new int[changes.size() + 1]; // what the changes before each one added
+        for (int k = 0; k < changes.size(); k++) {
+            grown[k + 1] = grown[k] + growth(changes.get(k));
+        }
         List<Range> ranges = new ArrayList<>(n);
         for (int i = 0; i < n; i++) {
             int anchor = carets.get(i)[0];
@@ -99,15 +130,12 @@ public final class MultiTab {
             Indenter.TabEdit e = wanted[i];
             int start;
             int end;
-            if (changeIndex[i] >= 0) { // its own edit's selection, moved by the edits above it
-                int moved = 0;
-                for (int k = 0; k < changeIndex[i]; k++) {
-                    moved += growth(changes.get(k));
-                }
+            if (e != null && changeIndex[i] >= 0) { // its own edit's selection, moved by the edits above it
+                int moved = grown[changeIndex[i]];
                 start = own(changes, e, moved, e.selStart());
                 end = own(changes, e, moved, e.selEnd());
-            } else if (e.from() == e.to() && e.replacement().isEmpty()) { // nothing to change, a caret to place
-                start = carry(changes, e.selStart());
+            } else if (e != null && e.from() == e.to() && e.replacement().isEmpty()) {
+                start = carry(changes, e.selStart()); // nothing to change, a caret to place
                 end = carry(changes, e.selEnd());
             } else { // another caret's edit covers this one's: ride along
                 start = carry(changes, Math.min(anchor, caret));
@@ -115,7 +143,7 @@ public final class MultiTab {
             }
             ranges.add(caret < anchor ? new Range(end, start) : new Range(start, end));
         }
-        return new Plan(changes, ranges);
+        return ranges;
     }
 
     /**

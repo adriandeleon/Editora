@@ -51,6 +51,7 @@ import com.editora.diagram.DiagramKind;
 import com.editora.editops.Indenter;
 import com.editora.editops.LineEndings;
 import com.editora.editops.MarkRing;
+import com.editora.editops.MultiTab;
 import com.editora.editops.WholeDocumentEdit;
 import com.editora.editor.completion.BufferCompletion;
 import com.editora.editor.completion.CompletionEditTracker;
@@ -2777,6 +2778,21 @@ public class EditorBuffer implements TabContent {
 
     public boolean atEachCaret(CaretEdit edit) {
         return caretOps.atEachCaret(edit);
+    }
+
+    /** Whether the focused area has more than one caret: a command then goes through {@link #applyPlan}. */
+    public boolean severalCarets() {
+        return caretOps.severalCarets();
+    }
+
+    /** Makes a plan worked out from {@link #caretSelections()} as one undoable edit, carets included. */
+    public boolean applyPlan(MultiTab.Plan plan) {
+        return caretOps.applyPlan(plan);
+    }
+
+    /** Delete at every caret; false, with nothing done, when there is only one. */
+    public boolean multiDeleteNext() {
+        return caretOps.multiDeleteNext();
     }
 
     public void addCaretAbove() {

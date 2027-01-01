@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 import javafx.application.Platform;
@@ -18,6 +19,8 @@ import javafx.scene.input.KeyEvent;
 
 import com.editora.base.Os;
 import com.editora.editops.CaretPlans;
+import com.editora.editops.Indenter;
+import com.editora.editops.LineBlocks;
 import com.editora.editops.MultiTab;
 import org.fxmisc.richtext.CaretNode;
 import org.fxmisc.richtext.CodeArea;
@@ -647,7 +650,22 @@ final class MultiCarets {
         if (tabEdits == null || !manager.hasExtras() || !area.isEditable()) {
             return false;
         }
-        return applyAtEachCaret(tabEdits, shift);
+        MultiTab.CaretEdits edits = tabEdits;
+        List<int[]> carets = selections();
+        if (!selectionsShareLines(carets)) {
+            return applyAtEachCaret(edits, shift);
+        }
+        AtomicBoolean declined = new AtomicBoolean();
+        MultiTab.Plan plan = LineBlocks.rewrite(area.getText(), carets, (s, e) -> {
+            Indenter.TabEdit edit = edits.edit(s, e, shift);
+            declined.compareAndSet(false, edit == null);
+            return edit;
+        });
+        if (declined.get()) {
+            return false;
+        }
+        apply(plan);
+        return true;
     }
 
     /**
@@ -666,6 +684,17 @@ final class MultiCarets {
         if (plan == null) {
             return false;
         }
+        apply(plan);
+        return true;
+    }
+
+    /**
+     * Makes {@code plan}'s changes as one undoable edit and puts every caret where it says: its first range is the
+     * primary's, then the extras' in the order of {@link #selections()}, which it was planned from.
+     */
+    void apply(MultiTab.Plan plan) {
+        syncAnchors();
+        List<Extra> extras = extras();
         if (!plan.changes().isEmpty()) {
             var change = area.createMultiChange(plan.changes().size());
             for (MultiTab.Change c : plan.changes()) {
@@ -681,7 +710,35 @@ final class MultiCarets {
             moved.add(new Extra(extras.get(i).id(), r.anchor(), r.caret()));
         }
         rebuild(moved);
-        return true;
+        mergeOverlapping(); // two carets in one word, cased and selected: one selection
+    }
+
+    /**
+     * Whether a selection of several lines shares a line with another caret: Tab then indents each line once, and
+     * the carets cannot be taken one by one.
+     */
+    private boolean selectionsShareLines(List<int[]> carets) {
+        boolean several = false;
+        int[][] lines = new int[carets.size()][];
+        for (int i = 0; i < lines.length; i++) {
+            int lo = Math.min(carets.get(i)[0], carets.get(i)[1]);
+            int hi = Math.max(carets.get(i)[0], carets.get(i)[1]);
+            int first = area.offsetToPosition(lo, Bias.Forward).getMajor();
+            var end = area.offsetToPosition(hi, Bias.Forward);
+            int last = hi > lo && end.getMinor() == 0 ? end.getMajor() - 1 : end.getMajor();
+            lines[i] = new int[] {first, last};
+            several |= last > first;
+        }
+        if (!several) {
+            return false;
+        }
+        Arrays.sort(lines, Comparator.comparingInt((int[] l) -> l[0]).thenComparingInt(l -> l[1]));
+        for (int i = 1; i < lines.length; i++) {
+            if (lines[i][0] <= lines[i - 1][1]) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // --- Add caret above / below ---------------------------------------------------------------------

@@ -28,11 +28,16 @@ in-project `m2-repo/`** (source: github.com/adriandeleon/RichTextFX). It adds VS
     and applies the buffer's own single-caret Tab edit at each caret (planned by the pure
     `editops/MultiTab`, committed as one multi-change): block indent of selected lines, indent/dedent of
     the caret's line, or one indent unit.
-- Editora's area-level KEY filters (auto-indent/close, snippets, completion, view paging) are
-  capture-phase filters that early-return (no consume) via `multiCaretActiveOn(a)` when an area
-  has extra carets, so editing fans out to all carets.
-- **Known limitation:** Emacs movement chords (`C-f`/`C-n`/…) are resolved by the scene-level
-  `KeyDispatcher` on the primary caret and don't fan out — use arrows for multi-caret movement.
+- **A command at every caret is a plan.** Work out one edit per caret from `EditorBuffer.caretSelections()`,
+  join them (`editops/MultiTab.plan`; `editops/LineBlocks` for whole lines, where carets whose lines meet are one
+  block), and make them with `EditorBuffer.applyPlan`: one multi-change, one undo step, each caret put where its
+  edit says. Commands in `EditingCoordinator` branch on `buffer.severalCarets()` to `ui/EachCaret`, which also
+  moves carets and runs document searches off the FX thread. A new editing command needs that branch too; a case in
+  `MultiCaretCommandsFxTest` is one CSV row.
+- **Typing assists.** With extra carets, auto-indent, auto-close and smart Backspace work out each caret's edit in
+  `BufferTyping` (`enterAtEachCaret`, `typeAtEachCaret`, `backspaceAtEachCaret`) from bounded windows, up to
+  `MAX_ASSISTED_CARETS`; a key no caret wants help with is left to the fork. Snippets, completion, auto-fill and
+  view paging still early-return via `multiCaretActiveOn(a)`.
 
 - **0.11.7-inlay.2** is a performance release of the same source: `ParagraphBox` caches its preferred
   height (Flowless re-measures every visible cell on every edit, which was a text layout plus font strikes

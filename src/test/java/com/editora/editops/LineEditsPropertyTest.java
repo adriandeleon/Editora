@@ -300,16 +300,20 @@ class LineEditsPropertyTest {
         return compare(actual, e.selStart(), e.selEnd(), expected, anchor, caret);
     }
 
-    /** A line command at several carets, planned as the editor plans it ({@link MultiTab#plan}). */
+    /** A line command at several carets, planned as the editor plans it ({@link LineBlocks}, {@link MultiTab#plan}). */
     private static Step multiLineStep(State s, Lines lines, String unit, Op op) {
         String text = s.text;
-        List<int[]> carets = apartForLineCommands(lines, carets(text, op.sub), op.kind == Kind.MULTI_DELETE_LINES);
-        MultiTab.Plan plan = MultiTab.plan(text, carets, false, (t, a, b, shift) -> switch (op.kind) {
-            case MULTI_DELETE_LINES -> LineCommands.deleteLines(t, a, b);
-            case MULTI_INSERT_ABOVE -> LineCommands.insertAbove(t, a, b);
+        List<int[]> carets = carets(text, op.sub);
+        MultiTab.Plan plan = switch (op.kind) {
+            case MULTI_DELETE_LINES -> LineBlocks.delete(text, carets);
+            case MULTI_INSERT_ABOVE ->
+                MultiTab.plan(text, carets, false, (t, a, b, shift) -> LineCommands.insertAbove(t, a, b));
             default ->
-                Objects.requireNonNull(LineCommands.indentLines(t, a, b, op.kind == Kind.MULTI_OUTDENT, tab(t, unit)));
-        });
+                LineBlocks.rewrite(
+                        text,
+                        carets,
+                        (a, b) -> LineCommands.indentLines(text, a, b, op.kind == Kind.MULTI_OUTDENT, tab(text, unit)));
+        };
         if (plan == null) {
             return Step.fail("the plan declined");
         }
@@ -383,35 +387,6 @@ class LineEditsPropertyTest {
             return Step.fail("text" + where + ": expected " + quote(expected) + ", got " + quote(actual));
         }
         return rangesValid(actual, plan, where);
-    }
-
-    /**
-     * The carets whose lines no other caret shares. Two carets on one line, or (for Delete Line) a caret on the
-     * last line right below another's lines, run into a known bug: {@link MultiTab#plan} drops the second caret's
-     * edit, and the lines only it touched are left alone. {@code MultiCaretLineCommandOverlapTest} holds the
-     * minimal cases (disabled until it is fixed); this keeps the property on the cases that work.
-     */
-    private static List<int[]> apartForLineCommands(Lines lines, List<int[]> carets, boolean delete) {
-        List<int[]> kept = new ArrayList<>();
-        List<int[]> blocks = new ArrayList<>();
-        for (int[] c : carets) {
-            int lo = Math.min(c[0], c[1]);
-            int hi = Math.max(c[0], c[1]);
-            int first = lines.lineOf(lo);
-            int last = hi > lo ? lines.lastLineOf(lo, hi) : first;
-            int end = lines.size() - 1;
-            boolean clash = false;
-            for (int[] b : blocks) {
-                boolean shared = first <= b[1] && b[0] <= last;
-                boolean lastBelow = delete && ((last == end && b[1] == first - 1) || (b[1] == end && last == b[0] - 1));
-                clash |= shared || lastBelow;
-            }
-            if (!clash) {
-                kept.add(c);
-                blocks.add(new int[] {first, last});
-            }
-        }
-        return kept;
     }
 
     private static Step rangesValid(String actual, MultiTab.Plan plan, String where) {
