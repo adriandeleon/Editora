@@ -1,10 +1,18 @@
 package com.editora.editor;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
 import com.editora.editops.Commenter;
+import com.editora.editops.Indenter;
+import com.editora.editops.LineBlocks;
+import com.editora.editops.MultiTab;
 import com.editora.editor.highlight.JsxContext;
 import com.editora.editor.markdown.MarkdownEditing;
 import com.editora.perf.OffFx;
@@ -74,6 +82,10 @@ final class BufferMarkup {
             return false;
         }
         CodeArea a = b.focusedArea != null ? b.focusedArea : b.area;
+        if (b.severalCarets()) {
+            toggleCommentAtEachCaret(a, done, whyNot);
+            return true;
+        }
         // A collapsed header is commented together with its (then expanded) body.
         int[] span = b.folds.expandHeaderSpan(
                 a.getSelection().getStart(), a.getSelection().getEnd());
@@ -113,6 +125,67 @@ final class BufferMarkup {
                 });
         return true;
     }
+
+    /**
+     * Toggle Comment at several carets: the lines of each are commented or uncommented on their own, a line with two
+     * carets once, all as one undoable edit. A caret whose lines take no comment is left alone; {@code whyNot} is
+     * asked only when that is every one of them.
+     */
+    private void toggleCommentAtEachCaret(
+            CodeArea a, Consumer<@Nullable String> done, Function<String, String> whyNot) {
+        List<int[]> before = b.caretSelections();
+        List<int[]> spans = new ArrayList<>(before.size());
+        Set<Integer> jsxLines = new HashSet<>(); // where the lines inside JSX markup start: {/* */} there
+        for (int[] sel : before) {
+            int lo = Math.min(sel[0], sel[1]);
+            int hi = Math.max(sel[0], sel[1]);
+            int[] span = b.folds.expandHeaderSpan(lo, hi);
+            spans.add(span[0] == lo && span[1] == hi ? sel : span);
+            int line = a.offsetToPosition(span[0], TwoDimensional.Bias.Forward).getMajor();
+            String text = a.getParagraph(line).getText();
+            if (JsxContext.lineInChildren(b.grammar, b.highlighter.highlightLines, line, text)) {
+                jsxLines.add(a.getAbsolutePosition(line, 0));
+            }
+        }
+        DocumentText document = DocumentText.of(a);
+        String lang = b.language;
+        Path file = b.getPath();
+        long version = b.docVersion;
+        OffFx.then(
+                EditorBuffer.COMMENT_SITE,
+                () -> {
+                    String text = document.text();
+                    MultiTab.Plan plan = LineBlocks.rewrite(text, spans, (s, e) -> {
+                        Commenter.Edit edit = jsxLines.contains(text.lastIndexOf('\n', s - 1) + 1)
+                                ? Commenter.toggle(text, s, e, JsxContext.COMMENT)
+                                : Commenter.toggle(text, s, e, lang, file);
+                        return edit == null
+                                ? null
+                                : new Indenter.TabEdit(
+                                        edit.from(), edit.to(), edit.replacement(), edit.selStart(), edit.selEnd());
+                    });
+                    return new CommentPlan(plan, plan.changes().isEmpty() ? whyNot.apply(text) : null);
+                },
+                answer -> {
+                    CommentPlan got = answer.value();
+                    if (got == null
+                            || b.disposed
+                            || b.docVersion != version
+                            || !Arrays.deepEquals(
+                                    before.toArray(), b.caretSelections().toArray())) {
+                        return; // typed into, or the carets moved: the command is pressed again
+                    }
+                    if (got.whyNot() == null) {
+                        b.applyPlan(got.plan());
+                        a.requestFocus();
+                    }
+                    done.accept(got.whyNot());
+                });
+    }
+
+    /** {@link #toggleCommentAtEachCaret}'s answer. */
+    private record CommentPlan(MultiTab.Plan plan, @Nullable String whyNot) {}
+
     /** Toggle Comment worked out off the FX thread: the edit, or why none could be made. */
     private record CommentAnswer(
             Commenter.@Nullable Edit edit, @Nullable String whyNot) {}

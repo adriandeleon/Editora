@@ -3,12 +3,15 @@ package com.editora.editor;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
 import com.editora.editops.CaretPlans;
 import com.editora.editops.CompleteStatement;
 import com.editora.editops.IndentWindow;
+import com.editora.editops.Indenter;
+import com.editora.editops.LineBlocks;
 import com.editora.editops.LineCommands;
 import com.editora.editops.MultiTab;
 import com.editora.editops.SelectOccurrences;
@@ -272,21 +275,32 @@ final class BufferCarets {
                 b.folds.expandHeaderAt(Math.max(sel[0], sel[1]));
             }
         }
+        if (command == EditorBuffer.LineCommand.DELETE) {
+            return applyPlan(LineBlocks.delete(a.getText(), caretSelections()));
+        }
+        if (command == EditorBuffer.LineCommand.INDENT || command == EditorBuffer.LineCommand.OUTDENT) {
+            return indentLines(a, command == EditorBuffer.LineCommand.OUTDENT);
+        }
         return atEachCaret((text, s, e) -> switch (command) {
             case INSERT_BELOW ->
                 LineCommands.insertBelow(
                         text, s, e, at -> IndentWindow.enterEdit(IndentKeys.doc(a), at, b.language, b.indentUnit()));
             case INSERT_ABOVE -> LineCommands.insertAbove(text, s, e);
-            case DELETE -> LineCommands.deleteLines(text, s, e);
-            case SELECT -> LineCommands.selectLine(text, s, e);
-            case INDENT, OUTDENT ->
-                LineCommands.indentLines(
-                        text,
-                        s,
-                        e,
-                        command == EditorBuffer.LineCommand.OUTDENT,
-                        (from, to, back) -> b.typingAids.tabEdit(from, to, back));
+            default -> LineCommands.selectLine(text, s, e);
         });
+    }
+
+    /** Indent / Outdent Lines: every line a caret touches, once. False in a file too large for it. */
+    private boolean indentLines(CodeArea a, boolean outdent) {
+        String text = a.getText();
+        AtomicBoolean declined = new AtomicBoolean();
+        MultiTab.Plan plan = LineBlocks.rewrite(text, caretSelections(), (s, e) -> {
+            Indenter.TabEdit edit = LineCommands.indentLines(
+                    text, s, e, outdent, (from, to, back) -> b.typingAids.tabEdit(from, to, back));
+            declined.compareAndSet(false, edit == null);
+            return edit;
+        });
+        return !declined.get() && applyPlan(plan);
     }
 
     /**
@@ -313,28 +327,77 @@ final class BufferCarets {
      * an exception it throws propagates before anything changes.
      */
     boolean atEachCaret(EditorBuffer.CaretEdit edit) {
+        String text = b.getFocusedArea().getText();
+        MultiTab.Plan plan = MultiTab.plan(caretSelections(), false, (s, e, ignored) -> edit.edit(text, s, e));
+        return plan != null && applyPlan(plan);
+    }
+
+    /**
+     * Makes {@code plan}, worked out from {@link #caretSelections()} and the text as they are now, as one undoable
+     * edit, and puts every caret where it says. Always true.
+     */
+    boolean applyPlan(MultiTab.Plan plan) {
         CodeArea a = b.getFocusedArea();
         MultiCarets carets = activeCarets();
-        String text = a.getText();
-        MultiTab.CaretEdits edits = (s, e, ignored) -> edit.edit(text, s, e);
-        boolean done;
         if (carets != null) {
-            done = carets.applyAtEachCaret(edits, false);
+            carets.apply(plan);
         } else { // multiple cursors off: the same plan for the one caret
-            MultiTab.Plan plan = MultiTab.plan(List.of(new int[] {a.getAnchor(), a.getCaretPosition()}), false, edits);
-            done = plan != null;
-            if (plan != null) {
-                for (MultiTab.Change c : plan.changes()) {
-                    a.replaceText(c.from(), c.to(), c.replacement()); // at most one: a single caret
-                }
-                a.selectRange(
-                        plan.ranges().get(0).anchor(), plan.ranges().get(0).caret());
+            for (MultiTab.Change c : plan.changes().reversed()) {
+                a.replaceText(c.from(), c.to(), c.replacement());
             }
+            a.selectRange(plan.ranges().get(0).anchor(), plan.ranges().get(0).caret());
         }
-        if (done) {
-            a.requestFollowCaret();
+        a.requestFollowCaret();
+        return true;
+    }
+
+    /** Whether the focused area has more than one caret. */
+    boolean severalCarets() {
+        MultiCarets m = activeCarets();
+        return m != null && m.hasExtras();
+    }
+
+    /** Delete at every caret (a selection there, else the character after it); false with one caret. */
+    boolean multiDeleteNext() {
+        return withExtras(m -> m.deleteChar(true));
+    }
+
+    /** Tab at every caret; false with one caret, or where Tab does not apply. */
+    boolean multiTab() {
+        MultiCarets m = activeCarets();
+        return m != null && m.tab(false);
+    }
+
+    /** Types {@code text} at every caret, in place of what is selected there; false with one caret. */
+    boolean multiType(String text) {
+        return atEachCaretIfSeveral((s, e) -> new Indenter.TabEdit(s, e, text, s + text.length(), s + text.length()));
+    }
+
+    /** One caret's edit, which reads what it needs of the document itself; null leaves the caret alone. */
+    @FunctionalInterface
+    interface BoundedEdit {
+        Indenter.@Nullable TabEdit edit(int selStart, int selEnd);
+    }
+
+    /**
+     * As {@link #atEachCaret}, without building the whole text: for the typing assists, which run on a key press.
+     * False, with nothing changed, when there is one caret or no caret has an edit.
+     */
+    boolean atEachCaretIfSeveral(BoundedEdit edit) {
+        if (!severalCarets()) {
+            return false;
         }
-        return done;
+        List<int[]> carets = caretSelections();
+        Indenter.TabEdit[] wanted = new Indenter.TabEdit[carets.size()];
+        boolean any = false;
+        for (int i = 0; i < wanted.length; i++) {
+            int s = Math.min(carets.get(i)[0], carets.get(i)[1]);
+            int e = Math.max(carets.get(i)[0], carets.get(i)[1]);
+            Indenter.TabEdit own = edit.edit(s, e);
+            any |= own != null;
+            wanted[i] = own != null ? own : new Indenter.TabEdit(s, s, "", s, e);
+        }
+        return any && applyPlan(MultiTab.plan(carets, wanted));
     }
 
     /** Adds a caret on the line above the topmost caret. */

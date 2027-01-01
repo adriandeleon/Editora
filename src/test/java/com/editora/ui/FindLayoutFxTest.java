@@ -151,7 +151,8 @@ class FindLayoutFxTest {
                         String includeGlobs,
                         String excludeGlobs,
                         String replacement,
-                        List<Path> files) {}
+                        List<Path> files,
+                        java.util.Map<Path, List<com.editora.search.LineMatch>> leftOut) {}
 
                 @Override
                 public void recordSearch(String query) {}

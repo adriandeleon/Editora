@@ -20,7 +20,8 @@ Edit many places at once, VS Code style.
   `⌘D` on macOS; `Alt+J` in IntelliJ, `Ctrl+G` on macOS), or **above** /
   **below** the current line (`edit.addCaretAbove` / `Below`: `Ctrl+Alt+Up` /
   `Down` in the VS Code and Sublime keymaps, `⌥⌘↑` / `⌥⌘↓` on macOS). The
-  Emacs and CUA keymaps leave these to the palette.
+  Emacs keymap has them on `C-c c n`, `C-M-up` and `C-M-down`; the CUA keymap
+  leaves them to the palette.
 - **Select all occurrences** (`edit.selectAllOccurrences`: `Ctrl+Shift+L` in the
   VS Code keymap, `Alt+F3` in Sublime, `Ctrl+Cmd+G` on macOS Sublime) turns every
   occurrence of the selection, or of the word under the caret, into a cursor at
@@ -47,18 +48,43 @@ Edit many places at once, VS Code style.
   all the carets in one step, as it does with one caret. **Esc** collapses back
   to one.
   Selections that grow into each other as you extend them merge into one.
-- With more than one caret, the single-caret helpers stand aside: Enter inserts a
-  plain line break without indenting, brackets and quotes don't auto-close, and a
-  typed closing bracket isn't moved back to its block's indent. Collapse to one
-  caret (**Esc**) to have them again.
+- Typing help works at each caret: Enter indents, brackets and quotes close, are
+  typed over and wrap a selection, a closing bracket lines up with its opener,
+  and Backspace takes an empty pair or a line's indentation. With more than 500
+  carets, keys type just themselves.
 
 On macOS the VS Code and Sublime keymaps use `Cmd` where these list `Ctrl`
-(`Cmd+D`, `Cmd+K Cmd+D`, `Cmd+U`, `Cmd+Shift+L`). The Emacs keymap leaves all of
-these to the palette.
+(`Cmd+D`, `Cmd+K Cmd+D`, `Cmd+U`, `Cmd+Shift+L`). In the Emacs keymap they are
+under `C-c c`:
 
-Movement chords fan out too: `C-f`, `C-b`, `C-n`, `C-p`, `C-a`, `C-e`, `M-f` and
-`M-b` move every caret, like the arrow keys. Document, paragraph, sentence and
-page motions stay on the primary caret. Multiple cursors can be turned off with
+| Key | Does |
+| --- | --- |
+| `C-c c n` | Add a caret at the next occurrence |
+| `C-c c s` | Skip an occurrence |
+| `C-c c a` | Select all occurrences |
+| `C-c c u` | Remove the last added caret |
+| `C-c c l` | Split a selection into lines |
+| `C-c c e` | Add carets to line ends |
+| `C-M-up` / `C-M-down` | Add a caret above / below |
+
+**Commands run at every caret**, as one undo step:
+
+- **Lines:** duplicate, move, delete, insert, indent and reindent, transpose, and
+  toggle comment. A line with two carets on it is changed once, and lines next to
+  each other move together.
+- **Text:** the case commands, transpose characters and words, the
+  delete-whitespace commands, subword delete, and fill paragraph. The line sorts
+  and filters work on the lines of each selection separately.
+- **Kills:** kill word, line, whole line, expression, and zap to character. What
+  the carets cut is one entry in the kill ring; a yank at as many carets gives
+  each its own text back, and at one caret puts in a line for each.
+- **Motions and selections:** characters, words, subwords, lines, sentences,
+  paragraphs, expressions, definitions, matching bracket, and expand / shrink
+  selection. Carets that end up in one place become one.
+
+Some things stay with the main caret: page motions, rectangles and registers,
+snippets, abbreviations, and completion. Going to the start or the end of the
+document leaves one caret. Multiple cursors can be turned off with
 **Enable multiple cursors & column selection** (Settings → Editor → Editing),
 and they're disabled in Simple UI mode.
 
@@ -559,7 +585,6 @@ Some of Emacs is left out of the port:
 - Registers hold text and positions only: there are no number, rectangle or
   window-configuration registers.
 - The mark ring is per buffer; there is no global mark ring across buffers.
-- There is no dabbrev. `M-/` opens completion instead, like `C-M-i`.
 
 ## String manipulation
 

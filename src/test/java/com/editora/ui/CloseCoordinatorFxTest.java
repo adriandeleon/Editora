@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 
@@ -318,6 +319,106 @@ class CloseCoordinatorFxTest {
             assertFalse(FxTestSupport.callOnFx(() -> closes.confirmQuit(busy)), "nor does closing the question");
             answers.nowPressing(quit.answer(0));
             assertTrue(FxTestSupport.callOnFx(() -> closes.confirmQuit(busy)));
+        }
+    }
+
+    // --- several unsaved files: one question ------------------------------------------------------------------
+
+    /** Two edited files open in {@code w}. */
+    private static List<EditorBuffer> twoEdited(WindowRig w, Path dir) throws Exception {
+        List<EditorBuffer> out = new ArrayList<>();
+        for (String name : List.of("one.txt", "two.txt")) {
+            EditorBuffer buffer = w.open(Files.writeString(dir.resolve(name), "saved\n"));
+            FxTestSupport.runOnFx(() -> buffer.getArea().appendText("new"));
+            out.add(buffer);
+        }
+        return out;
+    }
+
+    @Test
+    void severalUnsavedFilesAreAskedAboutOnce(@TempDir Path dir) throws Exception {
+        try (WindowRig w = new WindowRig();
+                DialogAnswers answers = DialogAnswers.pressing(ButtonBar.ButtonData.CANCEL_CLOSE)) {
+            twoEdited(w, dir);
+            CloseCoordinator closes = w.controller.closes;
+            assertFalse(FxTestSupport.callOnFx(() -> closes.confirmCloseAll()), "Cancel keeps the window open");
+            Dialogs.Asked asked = answers.only();
+            assertEquals(tr("dialog.unsavedAll.header", 2), asked.header());
+            assertEquals("• one.txt\n• two.txt", asked.content());
+
+            answers.clear();
+            answers.nowPressing(tr("dialog.discardAll"));
+            assertTrue(FxTestSupport.callOnFx(() -> closes.confirmCloseAll()));
+            assertEquals(1, answers.asked().size(), "Discard All asks no more");
+            assertEquals("saved\n", Files.readString(dir.resolve("one.txt")), "and writes nothing");
+
+            answers.clear();
+            answers.nowPressing(tr("dialog.saveAll"));
+            assertTrue(FxTestSupport.callOnFx(() -> closes.confirmCloseAll()));
+            assertEquals(1, answers.asked().size());
+            assertEquals("saved\nnew", Files.readString(dir.resolve("one.txt")));
+            assertEquals("saved\nnew", Files.readString(dir.resolve("two.txt")));
+        }
+    }
+
+    @Test
+    void askingAboutEachGoesThroughTheFiles(@TempDir Path dir) throws Exception {
+        try (WindowRig w = new WindowRig()) {
+            twoEdited(w, dir);
+            CloseCoordinator closes = w.controller.closes;
+            CountDownLatch all = w.answer(tr("dialog.unsavedAll.header", 2), tr("dialog.unsavedAll.each"));
+            CountDownLatch one = w.answer(tr("dialog.unsaved.header", "one.txt"), tr("dialog.discard"));
+            CountDownLatch two = w.answer(tr("dialog.unsaved.header", "two.txt"), tr("dialog.save"));
+            assertTrue(FxTestSupport.callOnFx(() -> closes.confirmCloseAll()));
+            w.async.await(all, "the question about both");
+            w.async.await(one, "the question about the first");
+            w.async.await(two, "the question about the second");
+            assertEquals("saved\n", Files.readString(dir.resolve("one.txt")));
+            assertEquals("saved\nnew", Files.readString(dir.resolve("two.txt")));
+        }
+    }
+
+    @Test
+    void saveAllStopsAtATabThatCannotBeSaved(@TempDir Path dir) throws Exception {
+        try (WindowRig w = new WindowRig();
+                DialogAnswers answers = DialogAnswers.pressing(tr("dialog.saveAll"))) {
+            EditorArea area = w.field("editorArea");
+            w.open(Files.writeString(dir.resolve("clean.txt"), "x"));
+            Form failing = new Form();
+            failing.saveWorks = false;
+            Form after = new Form();
+            Tab failingTab = tabOf(failing);
+            FxTestSupport.runOnFx(() -> {
+                area.add(failingTab);
+                area.add(tabOf(after));
+            });
+            CloseCoordinator closes = w.controller.closes;
+            assertFalse(FxTestSupport.callOnFx(() -> closes.confirmCloseAll()), "nothing closes");
+            assertSame(failingTab, FxTestSupport.callOnFx(area::selectedTab), "the one that failed is in front");
+            assertEquals(0, after.saves);
+            assertEquals(1, answers.asked().size());
+        }
+    }
+
+    @Test
+    void closingAllTabsSavesOrDiscardsThemAllAtOnce(@TempDir Path dir) throws Exception {
+        try (WindowRig w = new WindowRig();
+                DialogAnswers answers = DialogAnswers.pressing(tr("dialog.saveAll"))) {
+            EditorArea area = w.field("editorArea");
+            twoEdited(w, dir);
+            FxTestSupport.runOnFx(() -> w.controller.tabActions.closeAllTabs());
+            FxTestSupport.awaitFxCondition(
+                    () -> area.tabs().stream().noneMatch(t -> MainController.bufferOf(t) != null),
+                    "both tabs to close");
+            assertEquals("saved\nnew", Files.readString(dir.resolve("two.txt")), "saved before it closed");
+
+            answers.nowPressing(tr("dialog.discardAll"));
+            twoEdited(w, dir);
+            FxTestSupport.runOnFx(() -> w.controller.tabActions.closeAllTabs());
+            assertTrue(FxTestSupport.callOnFx(
+                    () -> area.tabs().stream().noneMatch(t -> MainController.bufferOf(t) != null)));
+            assertEquals("saved\n", Files.readString(dir.resolve("two.txt")), "written by the test, not by the close");
+            assertEquals(2, answers.asked().size());
         }
     }
 

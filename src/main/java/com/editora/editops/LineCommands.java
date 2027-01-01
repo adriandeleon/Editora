@@ -43,9 +43,13 @@ public final class LineCommands {
      */
     public static Indenter.TabEdit deleteLines(String text, int selStart, int selEnd) {
         int lo = Math.min(selStart, selEnd);
+        return deleteLinesTo(text, lo, lineEnd(text, lastLineOffset(selStart, selEnd, text)));
+    }
+
+    /** {@link #deleteLines} from {@code lo}'s line through the one that ends at {@code lastEnd}. */
+    static Indenter.TabEdit deleteLinesTo(String text, int lo, int lastEnd) {
         int first = lineStart(text, lo);
-        int column = Math.min(selStart, selEnd) - first;
-        int lastEnd = lineEnd(text, lastLineOffset(selStart, selEnd, text));
+        int column = lo - first;
         if (lastEnd < text.length()) { // a line break follows: it goes too, and the next line moves up
             int to = lastEnd + 1;
             int nextLength = lineEnd(text, to) - to;

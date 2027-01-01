@@ -143,9 +143,9 @@ class MultiCaretForeignEditFxTest {
     }
 
     @Test
-    void typingAfterAPrimaryCaretCommandDeletesNothing() throws Exception {
+    void typingAfterAnEditAtThePrimaryCaretOnlyDeletesNothing() throws Exception {
         EditorBuffer b = carets("a.txt", "aaa\nbbb\nccc", 0, 4, 8);
-        run("edit.killLine"); // C-k acts at the primary caret only
+        FxTestSupport.runOnFx(() -> b.getArea().deleteText(0, 3)); // as a plugin's or a popup's edit does
         assertEquals("\nbbb\nccc", text(b));
         type(b, "Z");
         assertEquals("Z\nZbbb\nZccc", text(b), "bbb and ccc were never selected, so they stay");

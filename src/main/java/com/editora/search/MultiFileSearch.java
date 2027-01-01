@@ -1,7 +1,11 @@
 package com.editora.search;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
@@ -96,6 +100,16 @@ public final class MultiFileSearch {
 
     /** As above; {@code unicodeClasses} selects the ripgrep-compatible regex dialect ({@link #UNICODE_CLASSES}). */
     public static ReplaceResult replaceAll(String text, SearchQuery q, String replacement, boolean unicodeClasses) {
+        return replaceAllBut(text, q, replacement, unicodeClasses, List.of());
+    }
+
+    /**
+     * As {@link #replaceAll(String, SearchQuery, String, boolean)}, leaving the matches {@code leftOut} as they are.
+     * They are places in the text the search saw: when one of them is not a match on the same line any more, nothing
+     * is replaced and the count is {@link #MOVED}, since the one to leave alone can no longer be told from the others.
+     */
+    public static ReplaceResult replaceAllBut(
+            String text, SearchQuery q, String replacement, boolean unicodeClasses, List<LineMatch> leftOut) {
         if (text == null) {
             return new ReplaceResult("", 0);
         }
@@ -113,6 +127,11 @@ public final class MultiFileSearch {
         if (q.regex() && regex == null) {
             return new ReplaceResult(text, 0); // bad pattern → leave the text untouched
         }
+        Map<Integer, List<LineMatch>> keep = new HashMap<>();
+        leftOut.forEach(
+                m -> keep.computeIfAbsent(m.line(), l -> new ArrayList<>()).add(m));
+        int found = 0;
+        int line = 0;
         StringBuilder out = new StringBuilder(text.length());
         int count = 0;
         int n = text.length();
@@ -124,7 +143,15 @@ public final class MultiFileSearch {
                 int contentEnd = lineEnd > i && text.charAt(lineEnd - 1) == '\r' ? lineEnd - 1 : lineEnd;
                 String content = text.substring(i, contentEnd);
                 List<int[]> ms = lineMatches(content, q, unicode, Integer.MAX_VALUE);
-                if (ms.isEmpty()) {
+                List<LineMatch> kept = keep.isEmpty() ? null : keep.get(++line);
+                if (kept != null) {
+                    int replaced = replaceOthers(out, content, ms, kept, regex, regex != null ? regexRepl : repl);
+                    if (replaced < 0) {
+                        return new ReplaceResult(text, MOVED);
+                    }
+                    found += kept.size();
+                    count += replaced;
+                } else if (ms.isEmpty()) {
                     out.append(content);
                 } else if (regex != null) {
                     out.append(regex.matcher(content).replaceAll(regexRepl)); // honors $1/${name} on this line
@@ -147,7 +174,78 @@ public final class MultiFileSearch {
         } catch (RuntimeException badReplacementRef) {
             return new ReplaceResult(text, 0); // invalid $-group reference → leave the text untouched
         }
-        return new ReplaceResult(out.toString(), count);
+        return found < leftOut.size() ? new ReplaceResult(text, MOVED) : new ReplaceResult(out.toString(), count);
+    }
+
+    /** The count of a {@link #replaceAllBut} that replaced nothing because a match to leave alone is gone. */
+    public static final int MOVED = -1;
+
+    /**
+     * Appends {@code content} to {@code out} with its matches replaced, {@code kept} excepted; returns how many were,
+     * or -1 when one of {@code kept} is not a match of this line.
+     */
+    private static int replaceOthers(
+            StringBuilder out,
+            String content,
+            List<int[]> matches,
+            List<LineMatch> kept,
+            @Nullable Pattern regex,
+            String replacement) {
+        Set<Integer> columns = new HashSet<>();
+        for (LineMatch m : kept) {
+            if (!m.lineText().equals(content)) {
+                return -1;
+            }
+            columns.add(m.col() - 1);
+        }
+        int replaced = 0;
+        int last = 0;
+        for (int[] m : matches) {
+            if (columns.remove(m[0])) {
+                continue;
+            }
+            out.append(content, last, m[0]).append(expanded(content, m, regex, replacement));
+            last = m[1];
+            replaced++;
+        }
+        out.append(content, last, content.length());
+        return columns.isEmpty() ? replaced : -1;
+    }
+
+    /** What {@code match} of {@code content} becomes: {@code replacement}, its {@code $1} filled in for a regex. */
+    private static String expanded(String content, int[] match, @Nullable Pattern regex, String replacement) {
+        if (regex == null) {
+            return replacement;
+        }
+        Matcher matcher = regex.matcher(SearchMatcher.budgetedSequence(content));
+        if (!matcher.find(match[0]) || matcher.start() != match[0]) {
+            throw new IllegalStateException("the match is gone");
+        }
+        StringBuilder one = new StringBuilder();
+        matcher.appendReplacement(one, replacement);
+        return one.substring(match[0]); // appendReplacement put the text before the match first
+    }
+
+    /**
+     * What Replace All would put in place of each match, by the match, for showing beside it. Empty when the
+     * replacement cannot be applied; a match that is no longer found in its own line is left out.
+     */
+    public static Map<LineMatch, String> replacements(List<LineMatch> matches, SearchQuery q, String replacement) {
+        Map<LineMatch, String> out = new HashMap<>();
+        Pattern regex = q.regex() ? unicodeRegex(q) : null;
+        if (q.regex() && (regex == null || replacementError(q, replacement) != null)) {
+            return out;
+        }
+        String with = regex != null ? SearchMatcher.regexReplacement(replacement) : replacement;
+        for (LineMatch m : matches) {
+            try {
+                int start = m.col() - 1;
+                out.put(m, expanded(m.lineText(), new int[] {start, start + m.length()}, regex, with));
+            } catch (RuntimeException gone) {
+                // not shown; Replace All reads the file again
+            }
+        }
+        return out;
     }
 
     /**

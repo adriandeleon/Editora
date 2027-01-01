@@ -164,6 +164,12 @@ buffer). Two open files with the same name show their folder in the tab
 (`pom.xml · core`, `pom.xml · web`); the suffix appears when the second opens
 and goes when it closes.
 
+When you quit, close a window or close several tabs at once, and more than one
+file is unsaved, one question names them all: **Save All** (the default),
+**Discard All**, or **Ask About Each** to decide file by file. Quitting asks once
+for all windows together. If a file cannot be saved, nothing closes and its tab
+comes to the front; the files saved before it stay saved.
+
 Image, PDF and hex tabs are tabs like any other: their right-click menu has
 Close, Close Other Tabs, Close All Tabs, Close Unmodified Tabs, Close Tabs to the
 Left and to the Right, Reveal in Map, Reveal in File Manager, Open Terminal Here,

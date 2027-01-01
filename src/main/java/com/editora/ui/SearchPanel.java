@@ -2,10 +2,17 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
+import javafx.animation.PauseTransition;
 import javafx.beans.binding.BooleanBinding;
 import javafx.collections.ObservableList;
+import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
@@ -22,11 +29,14 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.util.Duration;
 
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
+import com.editora.perf.OffFx;
 import com.editora.search.FileResult;
 import com.editora.search.LineMatch;
+import com.editora.search.MultiFileSearch;
 import com.editora.search.SearchQuery;
 import com.editora.search.SearchService;
 import org.jspecify.annotations.Nullable;
@@ -53,10 +63,16 @@ public final class SearchPanel extends VBox implements ToolWindowContent {
 
         /**
          * Replace All over {@code files}, the shown result set. The live query and globs are passed so the
-         * controller can tell whether they still describe the search those results came from.
+         * controller can tell whether they still describe the search those results came from. The matches in
+         * {@code leftOut}, by file, stay as they are.
          */
         void replaceAll(
-                SearchQuery query, String includeGlobs, String excludeGlobs, String replacement, List<Path> files);
+                SearchQuery query,
+                String includeGlobs,
+                String excludeGlobs,
+                String replacement,
+                List<Path> files,
+                Map<Path, List<LineMatch>> leftOut);
 
         /** Records an executed query into the persistent search history. */
         void recordSearch(String query);
@@ -80,7 +96,16 @@ public final class SearchPanel extends VBox implements ToolWindowContent {
     private final Label scopeLabel = new Label();
 
     private final TreeView<Row> tree = new TreeView<>();
-    private List<Path> lastFiles = List.of();
+    private List<FileResult> results = List.of();
+    /** The matches Replace All leaves alone, by file; a new search starts without any. */
+    private final Map<Path, Set<LineMatch>> leftOut = new HashMap<>();
+    /** The query the results are for. */
+    private SearchQuery searched = new SearchQuery("", false, false, false);
+    /** What each match becomes with the replacement typed now; empty while there is none. */
+    private Map<LineMatch, String> previews = Map.of();
+
+    private int previewGeneration;
+    private final PauseTransition previewPause = new PauseTransition(Duration.millis(150));
     /** True while {@link #setResults} rebuilds the tree, so the selection listener doesn't auto-open. */
     private boolean suppressNavigation;
 
@@ -129,6 +154,9 @@ public final class SearchPanel extends VBox implements ToolWindowContent {
                 clearResults();
             }
         });
+
+        replaceField.textProperty().addListener((o, old, now) -> previewPause.playFromStart());
+        previewPause.setOnFinished(e -> updatePreviews());
 
         queryCombo.setOnAction(e -> runSearch());
         // Trailing clear ("✕") buttons on each field (shown only while the field has text).
@@ -217,6 +245,7 @@ public final class SearchPanel extends VBox implements ToolWindowContent {
                 tree,
                 () -> tree.getSelectionModel().getSelectedItem() != null,
                 RowMenus.row("searchResults.openSelected", Icons.openInTab(), this::openSelectedMatch),
+                RowMenus.row("searchResults.leaveOut", null, this::toggleLeftOut),
                 RowMenus.row("searchResults.copySelected", "edit.copy", Icons.copy(), this::copySelected));
         RowMenus.onCopyKey(tree, this::copySelected);
         VBox.setVgrow(tree, Priority.ALWAYS);
@@ -268,6 +297,10 @@ public final class SearchPanel extends VBox implements ToolWindowContent {
             }
             case UP -> {
                 moveSelection(-1);
+                e.consume();
+            }
+            case DELETE, BACK_SPACE -> {
+                toggleLeftOut();
                 e.consume();
             }
             default -> {
@@ -333,15 +366,131 @@ public final class SearchPanel extends VBox implements ToolWindowContent {
         String text = queryText();
         if (!text.isEmpty()) {
             actions.recordSearch(text);
+            searched = currentQuery();
             actions.search(currentQuery(), includeField.getText(), excludeField.getText());
         }
     }
 
     private void runReplace() {
-        if (!queryText().isEmpty() && !lastFiles.isEmpty()) {
-            actions.replaceAll(
-                    currentQuery(), includeField.getText(), excludeField.getText(), replaceField.getText(), lastFiles);
+        List<Path> files = new ArrayList<>();
+        Map<Path, List<LineMatch>> spared = new HashMap<>();
+        for (FileResult result : results) {
+            Set<LineMatch> out = leftOut.getOrDefault(result.file(), Set.of());
+            if (out.size() == result.matches().size()) {
+                continue; // nothing of this file is left to replace
+            }
+            files.add(result.file());
+            if (!out.isEmpty()) {
+                spared.put(result.file(), List.copyOf(out));
+            }
         }
+        if (!queryText().isEmpty() && !files.isEmpty()) {
+            actions.replaceAll(
+                    currentQuery(),
+                    includeField.getText(),
+                    excludeField.getText(),
+                    replaceField.getText(),
+                    files,
+                    spared);
+        }
+    }
+
+    /**
+     * Leaves the selected match, or every match of the selected file, out of Replace All, or takes it back in;
+     * false when no row is selected.
+     */
+    boolean toggleLeftOut() {
+        TreeItem<Row> item = tree.getSelectionModel().getSelectedItem();
+        if (item == null || item.getValue() == null) {
+            return false;
+        }
+        Row row = item.getValue();
+        Set<LineMatch> out = leftOut.computeIfAbsent(row.file(), f -> new HashSet<>());
+        List<LineMatch> targets = row.match() != null
+                ? List.of(row.match())
+                : item.getChildren().stream()
+                        .map(child -> child.getValue().match())
+                        .filter(Objects::nonNull)
+                        .toList();
+        if (out.containsAll(targets)) {
+            targets.forEach(out::remove);
+        } else {
+            out.addAll(targets);
+        }
+        tree.refresh();
+        showSummary();
+        return true;
+    }
+
+    private boolean isLeftOut(Row row, @Nullable TreeItem<Row> item) {
+        Set<LineMatch> out = leftOut.getOrDefault(row.file(), Set.of());
+        return row.match() != null
+                ? out.contains(row.match())
+                : item != null
+                        && !out.isEmpty()
+                        && out.size() == item.getChildren().size();
+    }
+
+    /** Works out what each match becomes, off the FX thread, and shows it in the rows. */
+    private void updatePreviews() {
+        int generation = ++previewGeneration;
+        String replacement = replaceField.getText();
+        if (replacement == null || replacement.isEmpty() || results.isEmpty()) {
+            if (!previews.isEmpty()) {
+                previews = Map.of();
+                tree.refresh();
+            }
+            return;
+        }
+        SearchQuery query = searched;
+        List<LineMatch> matches =
+                results.stream().flatMap(f -> f.matches().stream()).toList();
+        OffFx.then(PREVIEW_SITE, () -> MultiFileSearch.replacements(matches, query, replacement), answer -> {
+            Map<LineMatch, String> worked = answer.value();
+            if (generation == previewGeneration && worked != null) {
+                previews = worked;
+                tree.refresh();
+            }
+        });
+    }
+
+    /** {@link com.editora.perf.BlockingSites} name of the replacement previews' work. */
+    static final String PREVIEW_SITE = "SearchPanel.previews";
+
+    /**
+     * Selects the next ({@code delta} 1) or the previous (-1) match, going round at the ends, and opens it with the
+     * keyboard in the editor; false when there are no results.
+     */
+    boolean stepMatch(int delta) {
+        List<TreeItem<Row>> matches = new ArrayList<>();
+        int from = -1;
+        TreeItem<Row> selected = tree.getSelectionModel().getSelectedItem();
+        for (TreeItem<Row> file : tree.getRoot().getChildren()) {
+            if (file == selected) {
+                from = delta > 0 ? matches.size() - 1 : matches.size();
+            }
+            for (TreeItem<Row> match : file.getChildren()) {
+                if (match == selected) {
+                    from = matches.size();
+                }
+                matches.add(match);
+            }
+        }
+        if (matches.isEmpty()) {
+            return false;
+        }
+        int next =
+                selected == null ? (delta > 0 ? 0 : matches.size() - 1) : Math.floorMod(from + delta, matches.size());
+        TreeItem<Row> item = matches.get(next);
+        TreeItem<Row> parent = item.getParent();
+        suppressNavigation = true; // opened once, below
+        if (parent != null) {
+            parent.setExpanded(true);
+        }
+        tree.getSelectionModel().select(item);
+        suppressNavigation = false;
+        tree.scrollTo(Math.max(0, tree.getRow(item) - 3));
+        return openSelectedMatch();
     }
 
     /** Binds the query combo's dropdown to the persistent search-history list (most-recent first). */
@@ -399,9 +548,7 @@ public final class SearchPanel extends VBox implements ToolWindowContent {
     /** Populates the tree from a search outcome (called on the FX thread by the controller). */
     public void setResults(SearchService.Outcome outcome) {
         TreeItem<Row> root = new TreeItem<>();
-        List<Path> files = new ArrayList<>();
         for (FileResult fr : outcome.files()) {
-            files.add(fr.file());
             TreeItem<Row> fileItem = new TreeItem<>(new Row(fr.file(), null));
             fileItem.setExpanded(true);
             for (LineMatch m : fr.matches()) {
@@ -409,17 +556,28 @@ public final class SearchPanel extends VBox implements ToolWindowContent {
             }
             root.getChildren().add(fileItem);
         }
-        this.lastFiles = files;
+        results = List.copyOf(outcome.files());
+        leftOut.clear();
+        previews = Map.of();
         suppressNavigation = true; // swapping the root clears the selection — don't let that auto-open
         tree.setRoot(root);
         suppressNavigation = false;
-        summary.setText(
-                outcome.totalMatches() == 0
-                        ? tr("search.none")
-                        : tr(
-                                outcome.truncated() ? "search.summaryTruncated" : "search.summary",
-                                outcome.totalMatches(),
-                                outcome.fileCount()));
+        found = outcome.totalMatches() == 0
+                ? tr("search.none")
+                : tr(
+                        outcome.truncated() ? "search.summaryTruncated" : "search.summary",
+                        outcome.totalMatches(),
+                        outcome.fileCount());
+        showSummary();
+        updatePreviews();
+    }
+
+    /** What the last search found, in words. */
+    private String found = "";
+
+    private void showSummary() {
+        int out = leftOut.values().stream().mapToInt(Set::size).sum();
+        summary.setText(out == 0 ? found : tr("search.summaryLeftOut", found, out));
     }
 
     /** Empties the results and shows {@code message} where the summary goes (an invalid regex). */
@@ -430,7 +588,10 @@ public final class SearchPanel extends VBox implements ToolWindowContent {
 
     /** Empties the results tree + summary (e.g. when the query is cleared). */
     private void clearResults() {
-        lastFiles = List.of();
+        results = List.of();
+        leftOut.clear();
+        previews = Map.of();
+        previewGeneration++;
         suppressNavigation = true; // the root swap clears the selection — don't let that auto-open
         tree.setRoot(new TreeItem<>());
         suppressNavigation = false;
@@ -462,31 +623,79 @@ public final class SearchPanel extends VBox implements ToolWindowContent {
         queryCombo.getEditor().selectAll();
     }
 
-    /** Renders a file header (name + match count) or a match line (line number + trimmed preview). */
-    private static final class RowCell extends TreeCell<Row> {
+    private static final PseudoClass LEFT_OUT = PseudoClass.getPseudoClass("left-out");
+
+    /** How much of a line is shown before a match whose replacement is shown. */
+    private static final int BEFORE_SHOWN = 40;
+
+    /**
+     * Renders a file header (name + match count) or a match line (line number + trimmed preview); with a
+     * replacement typed, the match struck through and what it becomes after it.
+     */
+    private final class RowCell extends TreeCell<Row> {
         @Override
         protected void updateItem(Row row, boolean empty) {
             super.updateItem(row, empty);
+            setGraphic(null);
+            setAccessibleText(null);
             if (empty || row == null) {
                 setText(null);
                 getStyleClass().remove("search-file-row");
+                pseudoClassStateChanged(LEFT_OUT, false);
                 return;
             }
-            if (row.match() == null) {
+            boolean out = isLeftOut(row, getTreeItem());
+            pseudoClassStateChanged(LEFT_OUT, out);
+            LineMatch match = row.match();
+            if (match == null) {
                 int count =
                         getTreeItem() == null ? 0 : getTreeItem().getChildren().size();
                 setText(row.file().getFileName() + "  (" + count + ")");
                 if (!getStyleClass().contains("search-file-row")) {
                     getStyleClass().add("search-file-row");
                 }
-            } else {
-                getStyleClass().remove("search-file-row");
-                String preview = row.match().lineText().strip();
-                if (preview.length() > 200) {
-                    preview = preview.substring(0, 200) + "…";
-                }
-                setText(row.match().line() + ":  " + preview);
+                return;
             }
+            getStyleClass().remove("search-file-row");
+            String becomes = out ? null : previews.get(match);
+            if (becomes != null) {
+                showReplacement(match, becomes);
+                return;
+            }
+            String preview = match.lineText().strip();
+            setText(match.line() + ":  " + cut(preview));
+        }
+
+        private void showReplacement(LineMatch match, String becomes) {
+            String line = match.lineText();
+            int start = Math.clamp(match.col() - 1, 0, line.length());
+            int end = Math.min(start + match.length(), line.length());
+            String before = line.substring(0, start).stripLeading();
+            if (before.length() > BEFORE_SHOWN) {
+                before = "…" + before.substring(before.length() - BEFORE_SHOWN);
+            }
+            String old = cut(line.substring(start, end));
+            String now = cut(becomes.replace("\n", "⏎").replace('\t', ' '));
+            setText(null);
+            setGraphic(new HBox(
+                    piece(match.line() + ":  " + before, null),
+                    piece(old, "search-replaced"),
+                    piece(now, "search-replacement"),
+                    piece(cut(line.substring(end).stripTrailing()), null)));
+            setAccessibleText(match.line() + ":  " + before + old + " → " + now);
+        }
+
+        private static Label piece(String text, @Nullable String style) {
+            Label label = new Label(text);
+            label.setMinWidth(Region.USE_PREF_SIZE);
+            if (style != null) {
+                label.getStyleClass().add(style);
+            }
+            return label;
+        }
+
+        private static String cut(String text) {
+            return text.length() > 200 ? text.substring(0, 200) + "…" : text;
         }
     }
 }

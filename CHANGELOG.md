@@ -13,16 +13,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   replaces each selection, or the whole file, with what a command such as `sort | uniq` or `jq .` makes of it, as one
   undo step. *Insert Command Output…* (`M-!`) puts what a command prints at every cursor, and *Send Selection to
   Command…* only shows it. They run where the file is, on a remote host too. A command that fails changes nothing.
+- **Editing commands work at every caret.** With multiple cursors, Duplicate, Move, Transpose and Reindent Lines, Toggle
+  Comment, the case commands, the kill and delete commands, Fill Paragraph, and the subword, sentence, paragraph,
+  expression and bracket motions used to act at the main caret only. They now act at all of them, as one undo step.
+  Text killed at several carets is yanked back to each. Line sorts work on each selection's lines.
+- **Typing help with multiple cursors.** Enter indents, brackets and quotes close and wrap, closing brackets line up, and
+  Backspace clears empty pairs and indentation at every caret, where these used to switch off. A replayed macro types at
+  every caret too.
+- **Emacs keys for multiple cursors:** `C-c c` followed by `n` (next occurrence), `s` (skip), `a` (all), `u` (undo
+  last), `l` (split into lines) or `e` (line ends), and `C-M-up` / `C-M-down` to add a caret above or below.
 - **Keys that depend on where you are.** A key rule gives a key a command only for a language, a file name, a selection,
   several cursors, a read-only file or a debug session, such as `C-c C-c` running the file in
   Python only. **Keymap: Edit Key Rules** opens the file, and saving it applies it.
+- **Complete a word from your open files.** *Edit: Complete Word from Open Files* completes the word at the cursor with
+  one already in the file or another open tab, the nearest first; press it again for the next. It works in any file,
+  without a language server. Alt+/ runs it in the IntelliJ keymap. **Changed:** so does `M-/` in the Emacs keymap, like
+  Emacs' dabbrev; it opened the completion list, which `C-M-i` still does.
 - **`editora --wait` works as git's editor.** `--wait` (`-w`) keeps the command running until the files it opened are
   closed, so `git config --global core.editor "editora --wait"` and `EDITOR="editora --wait"` work; with `--diff-ui`
   it waits for the diff window, for `git difftool`. When no editor is running, one is started and stays open.
+- **Replace in Files shows what it will do, and leaves out what you tell it to.** With a replacement typed, each match in
+  Find in Files shows its new text, regex groups filled in. Delete on a match or a file leaves it out of Replace All.
+- **Step through Find in Files results from the editor.** *Next Match* and *Previous Match* open the matches one after
+  the other, file after file: `M-g C-n` / `M-g C-p` in the Emacs keymap, `F4` / `Shift+F4` in VS Code and Sublime Text.
 - **Pipe a command into Editora with `-`.** `git diff | editora -` opens the output in a new tab to edit and save. A
   command that is still running after a second is followed as a log instead, as in `kubectl logs -f api | editora -`.
   A file that is really called `-` now opens with `editora ./-`.
 
+- **One question for all unsaved files.** Quitting, closing a window or closing several tabs with more than one unsaved
+  file now asks once, naming the files: *Save All*, *Discard All*, or *Ask About Each*. Quitting asks once for all
+  windows together.
 - **Agents can have the running app take their edits: `apply_changes`.** An agent that edited code can now ask Editora
   to make what runs from the project run it. A Java program under the debugger loads the edits; an app started from the
   Run pane or an IDE window that is behind its source is restarted, and the agent hears when it listens on its port
@@ -60,6 +80,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the app could die on the spot with exit code 133: vscode-js-debug resumed it before it removed the breakpoint, which
   crashes the V8 of Electron 45. Continue and the steps now wait until breakpoints you just changed are in place, in
   every language, so a program no longer runs past one added right before Continue either.
+- **Line commands no longer miss a line when carets are on lines that meet.** Delete Line with a caret on each of the
+  last two lines left the last one, and Delete, Indent and Outdent Lines skipped the lines only the second of two
+  selections touched when both were on one line.
 - **An agent's edits reach the Java program it debugs in the ADE.** With a Java session running, only edits made with
   Editora's own tools were loaded into the program. Files changed by Claude Code, Codex, OpenCode or a shell command
   were not, so the agent went on debugging the old code and nothing said so. An edit made while an earlier one was
