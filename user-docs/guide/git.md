@@ -326,9 +326,14 @@ every commit after it, oldest first. Each row is one of:
 | --- | --- | --- |
 | Pick | `p` | Keeps the commit as it is |
 | Reword | `r` | Keeps it with the message you write in the box below |
-| Squash | `s` | Folds it into the commit above, keeping both messages |
+| Squash | `s` | Folds it into the commit above, keeping both messages, or the message you write for the two |
 | Fix up | `f` | Folds it into the commit above, dropping its message |
 | Drop | `d`, `Delete` | Leaves it out |
+
+With a squashed commit selected, or the one it goes into, the box below shows
+the message the two will have together: their messages, one after the other,
+until you edit it. Squash another commit into them afterwards and its message
+is added to what you wrote.
 
 `Alt+Up` and `Alt+Down`, or the arrow buttons, move the selected commit.
 **Start Rebasing** (`Ctrl+Enter`) runs the plan; it stays greyed while the
