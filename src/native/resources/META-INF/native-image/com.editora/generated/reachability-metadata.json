@@ -1026,6 +1026,32 @@
     "allPublicMethods" : true
   }, {
     "condition" : {
+      "typeReached" : "com.editora.ui.DebugCoordinator"
+    },
+    "type" : {
+      "proxy" : [ "com.editora.dap.DapManager$Listener" ]
+    }
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.ui.DebugCoordinator"
+    },
+    "type" : "com.editora.dap.DapManager$Listener",
+    "allPublicMethods" : true
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.ui.DebugCoordinator"
+    },
+    "type" : {
+      "proxy" : [ "com.editora.ui.DebugPanel$Actions" ]
+    }
+  }, {
+    "condition" : {
+      "typeReached" : "com.editora.ui.DebugCoordinator"
+    },
+    "type" : "com.editora.ui.DebugPanel$Actions",
+    "allPublicMethods" : true
+  }, {
+    "condition" : {
       "typeReached" : "com.editora.io.WindowsRecycleBin"
     },
     "type" : "com.editora.io.WindowsRecycleBin$FileOperation",
@@ -1087,11 +1113,17 @@
   } ],
   "foreign" : {
     "downcalls" : [ {
+      "returnType" : "jbyte",
+      "parameterTypes" : [ "void*", "void*", "void*", "void*" ]
+    }, {
       "returnType" : "jint",
       "parameterTypes" : [ "jint", "jint", "jint" ],
       "options" : {
         "firstVariadicArg" : 2
       }
+    }, {
+      "returnType" : "jint",
+      "parameterTypes" : [ "jint", "jint", "jlong", "void*", "jint" ]
     }, {
       "returnType" : "jint",
       "parameterTypes" : [ "jint", "jint" ]
@@ -1110,6 +1142,9 @@
     }, {
       "returnType" : "jint",
       "parameterTypes" : [ "void*", "jbyte", "void*" ]
+    }, {
+      "returnType" : "jint",
+      "parameterTypes" : [ "void*", "jint", "void*", "void*" ]
     }, {
       "returnType" : "jint",
       "parameterTypes" : [ "void*", "jint" ]
@@ -1153,14 +1188,50 @@
       "returnType" : "jlong",
       "parameterTypes" : [ "jint", "void*", "jlong" ]
     }, {
+      "returnType" : "jlong",
+      "parameterTypes" : [ "void*", "void*" ]
+    }, {
+      "returnType" : "void*",
+      "parameterTypes" : [ "void*", "void*", "jdouble" ]
+    }, {
+      "returnType" : "void*",
+      "parameterTypes" : [ "void*", "void*", "jint" ]
+    }, {
+      "returnType" : "void*",
+      "parameterTypes" : [ "void*", "void*", "jlong" ]
+    }, {
+      "returnType" : "void*",
+      "parameterTypes" : [ "void*", "void*", "void*", "jlong" ]
+    }, {
+      "returnType" : "void*",
+      "parameterTypes" : [ "void*", "void*", "void*", "void*", "void*" ]
+    }, {
+      "returnType" : "void*",
+      "parameterTypes" : [ "void*", "void*", "void*" ]
+    }, {
+      "returnType" : "void*",
+      "parameterTypes" : [ "void*", "void*" ]
+    }, {
       "returnType" : "void*",
       "parameterTypes" : [ "void*" ]
+    }, {
+      "returnType" : "void",
+      "parameterTypes" : [ "void*", "void*", "jbyte" ]
+    }, {
+      "returnType" : "void",
+      "parameterTypes" : [ "void*", "void*", "jlong" ]
+    }, {
+      "returnType" : "void",
+      "parameterTypes" : [ "void*", "void*", "struct(jdouble,jdouble)" ]
     }, {
       "returnType" : "void",
       "parameterTypes" : [ "void*" ]
     } ],
     "upcalls" : [ {
       "returnType" : "jint",
+      "parameterTypes" : [ "void*", "void*", "void*" ]
+    }, {
+      "returnType" : "void",
       "parameterTypes" : [ "void*", "void*", "void*" ]
     } ]
   }

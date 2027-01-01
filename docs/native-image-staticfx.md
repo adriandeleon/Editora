@@ -24,9 +24,13 @@ profile on 27.0.1 with `jfx-static-libs` 27.0.1-1. When a newer one comes out, m
 
 **State on 2026-12-28:** the image builds and runs on Linux x64 (GraalVM 25.0.5.1). `SmokeRelease.java` passes, and
 in strict mode so do the Settings window, the ADE window with its tray icon, the integrated terminal, the Markdown
-preview with math, the Activity and Doctor pages and the project map. macOS and Windows have not been built with this
-metadata: their foreign-function calls (menu bar and tray icon, badges, sleep locks, memory figures) and pty4j
-libraries are not registered.
+preview with math, the Activity and Doctor pages and the project map. Windows has not been built with this metadata:
+its foreign-function calls (tray icon, badges, sleep locks, memory figures) and pty4j libraries are not registered.
+
+**State on 2027-01-01:** the same holds on macOS arm64 (GraalVM CE 25.0.5.1, macOS 27, M-series), except that the run
+was with the screen locked: what the windows look like was not inspected. The Metal pipeline starts on a physical Mac.
+The image was built in quick-build mode (`-Ob`); the optimized one has not been built there. About and Settings are
+missing from the application menu, as they are in the JVM app.
 Always use a **clean build when changing profiles**: Maven does not remove stale optional classes or
 resources from an earlier profile automatically. Do not combine `native` with `dist` or `fatjar`.
 
@@ -65,12 +69,14 @@ Under `src/native/resources/META-INF/native-image/com.editora/`:
   detects drift and changed signatures. No whole-controller/package registration.
 - `generated/reachability-metadata.json`: what the app's own code reflects on, read out of the source by
   `NativeMetadataTest`, a guard test that fails when the file is behind: every class Jackson binds with the app types
-  inside it, the JNA interfaces and structures, the Settings pages and the C signatures of the Linux bindings. Listed
+  inside it, the JNA interfaces and structures, the debugger's listener proxies, the Settings pages and the C signatures
+  of the Linux and macOS bindings. Listed
   by hand, it fell a dozen stores behind and the app no longer started. Write it again with
   `mvn test -Dtest=NativeMetadataTest -Deditora.writeNativeMetadata=true`; never edit it.
 - `jna/`, `awt/` and `pty4j/reachability-metadata.json`: what those libraries look up from native code, taken from the
   agent's trace. LaTeXMath draws with AWT at startup and the ADE's tray icon goes through ImageIO, so AWT is needed even
-  though the window is JavaFX. `pty4j/` is Linux x64 only.
+  though the window is JavaFX; on macOS every modal dialog waits for its toolkit, and the app died without it. `pty4j/`
+  covers Linux x64 and macOS.
 - `config/reachability-metadata.json`: Jackson's Java7 support
   constructor, record-base introspection, and the XML factory service-resource lookup.
   Named JDK scalar/collection supertypes, including `Iterable` on the Intel macOS JDK 25 build,
@@ -118,7 +124,8 @@ remain untested here. Use `Application.launch`, as these entry points do,
 for StaticFX's macOS first-thread handoff.
 The hosted Apple Silicon runner's virtual Metal GPU throws an `AppleParavirtDevice` exception during
 startup. The experimental macOS arm64 archive therefore launches with `-Dprism.order=sw`; the smoke
-test checks that exact launcher. Hardware rendering on a physical Apple Silicon Mac remains untested.
+test checks that exact launcher. On a physical Mac the Metal pipeline starts and the app runs with it; nobody has
+looked at what it draws.
 
 Normal builds (unchanged):
 
@@ -139,6 +146,10 @@ mvn clean -Pnative -DskipTests package
 ./target/editora-native -XX:MissingRegistrationReportingMode=Exit -Xmx2g -Xms64m \
   --config-dir /tmp/editora-native-clean-config --no-session /path/to/Example.java
 ```
+
+G1 exists only in Oracle GraalVM on Linux. Elsewhere pass the profile's whole argument list with `--gc=serial`, as the
+release workflow does; `-DbuildArgs` replaces it. On a 16 GB Mac with other apps open, `-Ob` took 25 minutes with
+`-J-Xmx11g` and 32 with `-J-Xmx9g`, much of it garbage collection.
 
 Use a disposable config directory; plugin and peripheral compatibility are not qualified. The Maven
 `package` lifecycle already builds the image once. Do not append `native:compile` (its lifecycle fork
@@ -348,7 +359,7 @@ process boundary.
 | Git diff UI/history | Not qualified. External Git status success does not certify these UIs. |
 | DAP/debugging | Not qualified; DTO/proxy coverage and actual debugger startup remain. |
 | SSH/remote editing | Not qualified. Runtime filesystem-provider discovery fixes image construction, not SSH behavior. |
-| Terminal integration | Linux x64: the tool window opens and starts shells in strict mode. Typing, resizing and long sessions are not qualified; macOS and Windows pty4j natives are not registered. |
+| Terminal integration | Linux x64 and macOS arm64: the tool window opens and starts shells in strict mode. Typing, resizing and long sessions are not qualified; Windows pty4j natives are not registered. |
 | HTTP client | Not qualified. MCP's loopback HTTP **server** works; it does not certify HTTP editor requests. |
 | Spell checking | Startup reaches Hunspell/Lucene; spelling/suggestions not qualified. Non-HotSpot size/optimization warning remains visible. |
 | AI integrations | Not qualified; no provider credentials or external agent workflows exercised. |
