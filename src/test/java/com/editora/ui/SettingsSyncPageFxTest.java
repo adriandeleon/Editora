@@ -362,6 +362,11 @@ class SettingsSyncPageFxTest {
             }
             assertFalse(settings.isSyncSnippets() || settings.isSyncAbbreviations());
             assertFalse(settings.isSyncTemplates() || settings.isSyncDictionary() || settings.isSyncKeybindings());
+            CheckBox macros = control("syncMacrosCheck");
+            assertFalse(macros.isSelected(), "recorded text is not sent unasked");
+            macros.setSelected(true);
+            assertTrue(settings.isSyncMacros());
+            macros.setSelected(false);
             this.<CheckBox>control("syncDictionaryCheck").setSelected(true);
             assertTrue(settings.isSyncDictionary());
 

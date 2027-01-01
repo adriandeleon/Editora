@@ -233,6 +233,32 @@ class SettingsSyncFxTest {
 
     @Test
     @Order(5)
+    void macrosAreSyncedOnceTurnedOnAndRunWithoutARestart() throws Exception {
+        writeOther(
+                "macros.json",
+                "{\"schemaVersion\":2,\"macros\":[{\"id\":\"zz-sign\",\"name\":\"ZZ Sign\",\"steps\":["
+                        + "{\"kind\":\"text\",\"value\":\"regards\"}]}],\"lastId\":\"\"}");
+        assertTrue(otherSyncs().ok());
+        CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
+        assertEquals(SettingsSync.Phase.IDLE, syncNow().phase());
+        assertFalse(
+                FxTestSupport.callOnFx(() -> registry.get("macro.run.zz-sign").isPresent()), "off by default");
+
+        FxTestSupport.runOnFx(() -> settings.setSyncMacros(true));
+        SettingsSync.State state = syncNow();
+        assertEquals(SettingsSync.Phase.IDLE, state.phase(), state.report().detail());
+        Await.until(
+                () -> onFx(() -> registry.get("macro.run.zz-sign").isPresent()),
+                "the synced macro has no command",
+                Duration.ofSeconds(20));
+        assertEquals(
+                "ZZ Sign",
+                FxTestSupport.callOnFx(
+                        () -> fx.shared.getMacroStore().findById("zz-sign").name()));
+    }
+
+    @Test
+    @Order(6)
     void aFailingSyncIsMarkedInTheStatusBarAndClearsWhenItWorksAgain() throws Exception {
         FxTestSupport.runOnFx(() -> {
             settings.setSyncRepoUrl(tmp.resolve("gone.git").toString());
@@ -253,7 +279,7 @@ class SettingsSyncFxTest {
     }
 
     @Test
-    @Order(6)
+    @Order(7)
     void disconnectingKeepsTheDataAndStopsSyncing() throws Exception {
         FxTestSupport.runOnFx(() -> {
             settings.setSyncEnabled(false);

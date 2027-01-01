@@ -657,7 +657,8 @@ final class SettingCommands {
                 flag("settings.sync.abbreviations", Settings::isSyncAbbreviations, Settings::setSyncAbbreviations),
                 flag("settings.sync.templates", Settings::isSyncTemplates, Settings::setSyncTemplates),
                 flag("settings.sync.dictionary", Settings::isSyncDictionary, Settings::setSyncDictionary),
-                flag("settings.sync.keybindings", Settings::isSyncKeybindings, Settings::setSyncKeybindings));
+                flag("settings.sync.keybindings", Settings::isSyncKeybindings, Settings::setSyncKeybindings),
+                flag("settings.sync.macros", Settings::isSyncMacros, Settings::setSyncMacros));
     }
 
     /**

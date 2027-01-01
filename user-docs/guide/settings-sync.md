@@ -1,12 +1,12 @@
 ---
 title: Settings sync
-description: Keep snippets, abbreviations, templates, your personal dictionary, and your shortcuts the same on every computer, through a private Git repository you own.
+description: Keep snippets, abbreviations, templates, your personal dictionary, your shortcuts, and your macros the same on every computer, through a private Git repository you own.
 category: Customization
 order: 2
 beta: true
 ---
 
-Settings sync keeps five kinds of personal data the same on every computer you
+Settings sync keeps six kinds of personal data the same on every computer you
 use Editora on. The data travels through a **Git repository you own**; there is
 no Editora account and no Editora server. It is **off by default**.
 
@@ -19,12 +19,13 @@ no Editora account and no Editora server. It is **off by default**.
 | Templates | `templates/<id>.json` |
 | Personal dictionary | `dictionary.txt` |
 | Shortcuts | part of `settings.json`; `keybindings.json` in the repository |
+| Macros (off until you turn it on) | `macros.json` |
 
-Each of the five has its own switch under **What to sync**, so you can leave
-one out.
+Each of the six has its own switch under **What to sync**. All are on except
+**Macros**.
 
 Nothing else is synced. Your other preferences in `settings.json` (including
-which keymap you use), macros, themes, plugins, and session state stay on the
+which keymap you use), themes, plugins, and session state stay on the
 computer they were made on. The **What to sync** card says so too.
 
 ### Shortcuts
@@ -41,15 +42,26 @@ Which keymap a computer uses is its own choice and is not synced. A computer
 that uses another keymap keeps your changes to the Emacs keymap, say, and uses
 them when you switch it to Emacs.
 
-A shortcut for a macro, an external tool, or a run configuration is synced
-like any other, but the macro, tool, or run configuration itself is not. On a
-computer that does not have it, the shortcut does nothing.
+A shortcut for an external tool or a run configuration is synced like any
+other, but the tool or run configuration itself is not, and neither is a macro
+while **Macros** is off. On a computer that does not have it, the shortcut does
+nothing.
+
+### Macros
+
+**Macros** syncs the [keyboard macros](/docs/macros) you gave a name. It is off
+by default, because a macro holds the text you typed while you recorded it: look
+through yours before you turn it on, on each computer that should have them.
+
+The recording that **Replay Last Macro** plays is never synced until you name it.
+Two different macros that happen to share an identifier, made on two computers
+before they synced, are both kept.
 
 ## Setting it up
 
 You need `git` installed and a Git repository that is either empty or already
 used for sync by another of your computers. Use a **private** repository:
-snippets and templates can contain private text.
+snippets, templates and macros can contain private text.
 
 1. Open **Settings → Sync**, or run **Settings Sync: Set Up…** (`sync.setup`).
 2. Paste the repository's URL into **Repository**, for example
@@ -88,7 +100,8 @@ With **Sync automatically** on, Editora syncs:
 
 - a few seconds after startup,
 - about half a minute after you change a snippet, an abbreviation, a template,
-  the dictionary, or a shortcut (a rebind, a reset, or a keymap switch), and
+  the dictionary, a shortcut (a rebind, a reset, or a keymap switch), or a
+  macro, and
 - at the interval set on the page (15 minutes by default), while an Editora
   window has the focus.
 
@@ -120,7 +133,7 @@ restart.
 ## How changes merge
 
 Changes merge **entry by entry**, not file by file: one snippet, one
-abbreviation, one dictionary word, one shortcut. Two computers that each added a
+abbreviation, one dictionary word, one shortcut, one macro. Two computers that each added a
 snippet to the same language both end up with both, and two computers that each
 rebound a different command both keep both rebinds. A template is merged as a
 whole file.

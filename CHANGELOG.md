@@ -48,6 +48,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Run pane or an IDE window that is behind its source is restarted, and the agent hears when it listens on its port
   again, or gets its exit code and output when it does not come up. The Editora Agent asks you before a restart; Claude
   Code, Codex and other agents get the tool from Editora's MCP server.
+- **Settings sync can carry your keyboard macros.** **Settings → Sync → Macros** keeps the macros you named the same on
+  every computer. It is off until you turn it on, because a macro holds the text typed while it was recorded; the unnamed
+  last recording is never synced.
 - **The ADE's Run pane says when a running app is behind its source, and restarts it.** An app's row now says how many
   source files changed since it started (*3 files changed since it started*; the tooltip names the latest), for every
   language. **Restart** stops an app started from the Run pane or by an IDE window, waits until it has ended, and starts
@@ -90,6 +93,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The ADE sees what a turn changed in a folder reached through a link.** In a project opened through a symbolic
   link (or under one, as `/var` is on macOS), a file an agent changed with a command was missing from the turn's
   **Diff** and from **Rewind**, because Git names the folder by its real path and the two were compared as text.
+- **Turning a kind of data on in Settings Sync no longer deletes it.** A kind that was switched off while another computer
+  sent changes looked emptied here when it was switched on again, and was removed from the repository and every computer.
 - **A review finding's Fix and Dismiss stay in view in the ADE's Diff pane and Review mode.** Under a hunk with a long
   code line, the finding's card was as wide as that line, so its buttons and the end of its text were off the pane. The
   card, and Review mode's comment field, are now as wide as what shows, wrap their text, and stay in place while the

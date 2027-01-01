@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 import com.editora.git.GitOutcome;
 import com.editora.git.GitSafety;
@@ -45,6 +46,9 @@ public final class SyncEngine {
 
     static final String FORMAT_FILE = "editora-sync.json";
     static final String BASE_REF = "refs/editora/base";
+
+    /** The clone's Git setting naming the categories {@link #BASE_REF} is a base for ({@link #covered}). */
+    private static final String COVERED_KEY = "editora.baseCategories";
 
     /** A category at least this large is guarded against losing more than half of its entries in one sync. */
     static final int GUARDED_SIZE = 10;
@@ -309,7 +313,13 @@ public final class SyncEngine {
                         GitOutcome.transcript(push));
             }
         }
+        // Narrowed first and widened last, so an interruption never leaves a category covered that was not synced.
+        Set<SyncCategory> covered = covered();
+        Set<SyncCategory> both = EnumSet.copyOf(covered);
+        both.retainAll(enabled);
+        cover(covered, both);
         must(git.run("update-ref", BASE_REF, "HEAD"));
+        cover(both, enabled);
         return new SyncReport(SyncReport.Status.OK, List.copyOf(received), sent, conflicts, skipped, "");
     }
 
@@ -341,13 +351,14 @@ public final class SyncEngine {
         if (!exists(BASE_REF)) {
             return Map.of();
         }
+        Set<SyncCategory> covered = covered();
         Map<String, String> baseBlobs = blobs(BASE_REF);
         Map<String, String> theirBlobs = remoteRef == null ? Map.of() : blobs(remoteRef);
         Map<String, String> out = new LinkedHashMap<>();
         for (Map.Entry<String, String> blob : baseBlobs.entrySet()) {
             String path = blob.getKey();
             SyncCategory category = SyncCategory.of(path);
-            if (category == null || !enabled.contains(category)) {
+            if (category == null || !enabled.contains(category) || !covered.contains(category)) {
                 continue;
             }
             if (blob.getValue().equals(theirBlobs.get(path)) && theirs.containsKey(path)) {
@@ -357,6 +368,38 @@ public final class SyncEngine {
             }
         }
         return out;
+    }
+
+    /**
+     * The categories the base commit is a base for: those the sync that set it carried. The commit holds the files
+     * of the others too, as the repository had them, but this computer never took those: compared with them, a
+     * category switched on now would look emptied here, and be emptied everywhere.
+     */
+    private Set<SyncCategory> covered() {
+        ProcessRunner.Result stored = git.run("config", "--local", "--get", COVERED_KEY);
+        if (!stored.ok()) {
+            // Set by an Editora that did not record it, and knew no macros.
+            return EnumSet.complementOf(EnumSet.of(SyncCategory.MACROS));
+        }
+        Set<SyncCategory> out = EnumSet.noneOf(SyncCategory.class);
+        for (String name : stored.out().strip().split(",")) {
+            for (SyncCategory category : SyncCategory.values()) {
+                if (category.name().equals(name)) {
+                    out.add(category);
+                }
+            }
+        }
+        return out;
+    }
+
+    private void cover(Set<SyncCategory> now, Set<SyncCategory> categories) throws GitFailure {
+        if (!now.equals(categories)) {
+            must(git.run(
+                    "config",
+                    "--local",
+                    COVERED_KEY,
+                    categories.stream().map(SyncCategory::name).collect(Collectors.joining(","))));
+        }
     }
 
     /** Path to blob id for every file of {@code ref}. */
@@ -451,10 +494,10 @@ public final class SyncEngine {
             # Editora settings sync
 
             This repository is written by the Editora text editor's settings sync. It holds the
-            snippets, abbreviations, templates, personal dictionary words and changed key bindings of the
-            computers connected to it.
+            snippets, abbreviations, templates, personal dictionary words, changed key bindings and (where
+            turned on) keyboard macros of the computers connected to it.
 
             Editing a file here by hand is fine: every connected computer picks the change up on its next sync.
-            Keep this repository private - snippets and templates can contain private text.
+            Keep this repository private - snippets, templates and macros can contain private text.
             """;
 }
