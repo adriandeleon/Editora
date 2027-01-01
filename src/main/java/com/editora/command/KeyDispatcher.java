@@ -6,8 +6,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.ObjIntConsumer;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 import javafx.event.EventTarget;
 import javafx.scene.Node;
@@ -93,6 +95,16 @@ public class KeyDispatcher {
     /** Sets the listener {@link #prefixListener} describes; null clears it. */
     public void setPrefixListener(@Nullable Consumer<String> listener) {
         this.prefixListener = listener != null ? listener : sequence -> {};
+    }
+
+    /** The user's key rules, asked on every key press: {@link KeyRules#NONE} costs one call. */
+    private Supplier<KeyRules> rules = () -> KeyRules.NONE;
+    /** What the rules' conditions ask about, as it is when the key is pressed. */
+    private Supplier<Function<String, String>> facts = () -> name -> "";
+
+    public void setRules(Supplier<KeyRules> newRules, Supplier<Function<String, String>> newFacts) {
+        rules = newRules;
+        facts = newFacts;
     }
 
     /** Installs a first-look hook (see {@link #preDispatch}); may be null to clear. */
@@ -422,6 +434,14 @@ public class KeyDispatcher {
 
         String commandId = keymap.commandFor(sequence);
         boolean prefix = keymap.isPrefix(sequence);
+        KeyRules byCondition = rules.get();
+        if (!byCondition.isEmpty()) {
+            String ruled = byCondition.commandFor(sequence, facts.get());
+            if (ruled != null) {
+                commandId = ruled.isEmpty() ? null : ruled;
+            }
+            prefix |= byCondition.isPrefix(sequence, facts.get());
+        }
 
         // A window that owns its keys (e.g. a tool window) handles only the editor navigation/edit
         // chords it repurposes for local navigation (C-n/C-p, C-f/C-b, …) — those are left to it.

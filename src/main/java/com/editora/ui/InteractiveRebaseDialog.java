@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
@@ -40,8 +41,9 @@ import static com.editora.i18n.Messages.tr;
 /**
  * The body of the Interactive Rebase form: the commits oldest first, each with what becomes of it. The keys {@code p},
  * {@code r}, {@code s}, {@code f} and {@code d} (or the action box) set the selected row's action, {@code Alt+Up} and
- * {@code Alt+Down} (or the arrow buttons) move it, and a reworded commit's message is written in the box below. {@link
- * #steps} is the plan as it stands; {@link #runnable} says whether it can run.
+ * {@code Alt+Down} (or the arrow buttons) move it. The box below edits a reworded commit's message, and on a squashed
+ * commit or the one it goes into, the message the two get together. {@link #steps} is the plan as it stands; {@link
+ * #runnable} says whether it can run.
  */
 final class InteractiveRebaseDialog {
 
@@ -50,6 +52,11 @@ final class InteractiveRebaseDialog {
         final Commit commit;
         Action action = Action.PICK;
         final StringProperty message;
+        /** The message the user wrote for this commit with others squashed into it; null: theirs put together. */
+        @Nullable
+        String combined;
+        /** The commits squashed into it when {@link #combined} was written: one squashed later adds its message. */
+        Set<Commit> inCombined = Set.of();
 
         Row(Commit commit) {
             this.commit = commit;
@@ -104,7 +111,7 @@ final class InteractiveRebaseDialog {
                 }
                 act.setText(actionName(row.action));
                 hash.setText(GitFormat.shortHash(row.commit.hash()));
-                subject.setText(row.action == Action.REWORD ? firstLine(row.message.get()) : row.commit.subject());
+                subject.setText(subjectOf(row));
                 // The row is three labels in a graphic, which a screen reader does not read as the row's name.
                 setAccessibleText(act.getText() + " " + hash.getText() + " " + subject.getText());
                 if (row.action == Action.DROP) {
@@ -152,11 +159,18 @@ final class InteractiveRebaseDialog {
         message.setWrapText(true);
         message.textProperty().addListener((obs, was, now) -> {
             Row row = list.getSelectionModel().getSelectedItem();
-            if (row != null && row.action == Action.REWORD && !now.equals(row.message.get())) {
-                row.message.set(now);
-                list.refresh();
-                check();
+            if (row == null || !edits(row) || now.equals(messageOf(row))) {
+                return;
             }
+            Row kept = squashTarget(row);
+            if (kept == null) {
+                row.message.set(now);
+            } else {
+                kept.combined = now;
+                kept.inCombined = Set.copyOf(squashedInto(kept));
+            }
+            list.refresh();
+            check();
         });
         TextInputKeymap.installShared(message);
         list.getSelectionModel().selectedItemProperty().addListener((obs, was, now) -> showSelected());
@@ -196,13 +210,89 @@ final class InteractiveRebaseDialog {
         return runnable;
     }
 
-    /** The plan as it stands: each row's commit and action, a reword with the message written for it. */
+    /**
+     * The plan as it stands: each row's commit and action, a reword with the message written for it, and the last
+     * commit squashed into another with the message written for them together, when one was.
+     */
     List<Step> steps() {
         List<Step> steps = new ArrayList<>();
         for (Row r : rows) {
-            steps.add(new Step(r.commit, r.action, r.action == Action.REWORD ? r.message.get() : null));
+            String written = r.action == Action.REWORD ? r.message.get() : null;
+            if (r.action == Action.SQUASH) {
+                Row kept = squashTarget(r);
+                if (kept != null
+                        && kept.combined != null
+                        && r.commit.equals(squashedInto(kept).getLast())) {
+                    written = combinedMessage(kept);
+                }
+            }
+            steps.add(new Step(r.commit, r.action, written));
         }
         return steps;
+    }
+
+    /** The commit kept whose message {@code row} shares, its own or the one it is squashed into; null with no squash. */
+    private @Nullable Row squashTarget(Row row) {
+        if (row.action == Action.DROP || row.action == Action.FIXUP) {
+            return null;
+        }
+        for (int i = rows.indexOf(row); i >= 0; i--) {
+            Row r = rows.get(i);
+            if (r.action == Action.PICK || r.action == Action.REWORD) {
+                return squashedInto(r).isEmpty() ? null : r;
+            }
+        }
+        return null;
+    }
+
+    /** The commits squashed into {@code kept}, in order. */
+    private List<Commit> squashedInto(Row kept) {
+        List<Commit> out = new ArrayList<>();
+        for (Row r : rows.subList(rows.indexOf(kept) + 1, rows.size())) {
+            if (r.action == Action.PICK || r.action == Action.REWORD) {
+                break;
+            }
+            if (r.action == Action.SQUASH) {
+                out.add(r.commit);
+            }
+        }
+        return out;
+    }
+
+    /** What {@code kept} and the commits squashed into it get: what was written, else their messages one by one. */
+    private String combinedMessage(Row kept) {
+        String start = kept.combined;
+        if (start == null) {
+            start = kept.action == Action.REWORD ? kept.message.get() : kept.commit.message();
+        }
+        StringBuilder all = new StringBuilder(start);
+        for (Commit c : squashedInto(kept)) {
+            if ((kept.combined == null || !kept.inCombined.contains(c))
+                    && !c.message().isBlank()) {
+                all.append("\n\n").append(c.message().strip());
+            }
+        }
+        return all.toString();
+    }
+
+    /** Whether the box edits {@code row}'s message: a reword's, or one shared with a squashed commit. */
+    private boolean edits(Row row) {
+        return row.action == Action.REWORD || squashTarget(row) != null;
+    }
+
+    /** The message the box shows for {@code row}. */
+    private String messageOf(Row row) {
+        Row kept = squashTarget(row);
+        if (kept != null) {
+            return combinedMessage(kept);
+        }
+        return row.action == Action.REWORD ? row.message.get() : row.commit.message();
+    }
+
+    /** The subject {@code row}'s commit will have; a commit that goes into another keeps its own in the list. */
+    private String subjectOf(Row row) {
+        boolean written = row.action == Action.REWORD || (row.action == Action.PICK && row.combined != null);
+        return written && edits(row) ? firstLine(messageOf(row)) : row.commit.subject();
     }
 
     /** Whether the plan leaves the branch as it is. */
@@ -255,15 +345,15 @@ final class InteractiveRebaseDialog {
         rows.add(j, row);
         list.getSelectionModel().clearAndSelect(j);
         list.scrollTo(j);
+        showSelected(); // what it is squashed into may be another commit now
         check();
     }
 
     private void showSelected() {
         Row row = list.getSelectionModel().getSelectedItem();
         action.setValue(row == null ? null : row.action);
-        boolean reword = row != null && row.action == Action.REWORD;
-        message.setDisable(!reword);
-        message.setText(row == null ? "" : reword ? row.message.get() : row.commit.message());
+        message.setDisable(row == null || !edits(row));
+        message.setText(row == null ? "" : messageOf(row));
     }
 
     private void check() {
