@@ -442,6 +442,10 @@ final class MacroCoordinator implements MacroCapture {
             host.setStatus(tr("status.macro.counterCannotInsert"));
             return;
         }
+        if (buffer.isPreviewOnly()) { // nobody would see where the number went
+            host.setStatus(tr("status.previewCannotEdit"));
+            return;
+        }
         Map<Integer, String> numbers = new HashMap<>();
         buffer.caretSelections().stream()
                 .map(selection -> Math.min(selection[0], selection[1]))
