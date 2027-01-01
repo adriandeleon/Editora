@@ -27,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it again the same way. A server that reloads itself, such as Vite, `next dev` or Uvicorn with `--reload`, gets no such
   line.
 
+- **Write the message of squashed commits in the Interactive Rebase form.** Select a commit marked Squash, or the one it
+  goes into, and the box below holds their messages put together, ready to edit. Before, a squash always kept both
+  messages as they were, and changing them took a second rebase or an amend.
+
 ### Fixed
 
 - **Stop ends a remote program debugged with GDB.** With a program under `gdbserver`, Stop could leave both the program

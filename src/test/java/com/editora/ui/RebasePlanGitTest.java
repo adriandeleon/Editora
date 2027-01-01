@@ -114,6 +114,29 @@ class RebasePlanGitTest {
         assertEquals("", repo.git("status", "--porcelain").text().strip());
     }
 
+    /** A message written for a squash is the whole message of the commit, in place of the messages put together. */
+    @Test
+    void aSquashWithItsOwnMessageReplacesThemAll(@TempDir Path dir) throws Exception {
+        GitTestRepo repo = repo(dir);
+        String base = repo.git("rev-parse", "HEAD~5").text().strip();
+        List<Commit> c = commits(repo, base);
+        List<Step> plan = List.of(
+                new Step(c.get(0), Action.PICK),
+                new Step(c.get(1), Action.SQUASH),
+                new Step(c.get(2), Action.SQUASH, "a, b and c\n\nIt's \"one\" change"),
+                new Step(c.get(3), Action.FIXUP),
+                new Step(c.get(4), Action.PICK));
+        assertEquals(null, RebasePlan.problem(plan));
+        run(repo, RebasePlan.args(plan, base));
+
+        assertEquals(
+                "2", repo.git("rev-list", "--count", base + "..HEAD").text().strip());
+        assertEquals(
+                "a, b and c\n\nIt's \"one\" change",
+                repo.git("log", "-1", "--format=%B", "HEAD~1").text().strip());
+        assertEquals("add e", repo.git("log", "-1", "--format=%s").text().strip(), "the next commit keeps its own");
+    }
+
     @Test
     void fromTheRootAndWithChangesNotCommitted(@TempDir Path dir) throws Exception {
         GitTestRepo repo = repo(dir);
@@ -259,6 +282,8 @@ class RebasePlanGitTest {
                 RebasePlan.problem(List.of(new Step(a, Action.DROP), new Step(b, Action.FIXUP))));
         assertEquals("nothingKept", RebasePlan.problem(List.of(new Step(a, Action.DROP))));
         assertEquals("emptyMessage", RebasePlan.problem(List.of(new Step(a, Action.REWORD, " "))));
+        assertEquals(
+                "emptyMessage", RebasePlan.problem(List.of(new Step(a, Action.PICK), new Step(b, Action.SQUASH, " "))));
         assertTrue(
                 RebasePlan.changesNothing(List.of(new Step(a, Action.PICK), new Step(b, Action.PICK)), List.of(a, b)));
         assertEquals(
