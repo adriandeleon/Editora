@@ -8,7 +8,9 @@ import java.util.function.Consumer;
 
 import javafx.beans.value.ObservableBooleanValue;
 
+import com.editora.recovery.UndoSteps;
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.model.PlainTextChange;
 import org.fxmisc.undo.UndoManager;
 import org.jspecify.annotations.Nullable;
 import org.reactfx.Subscription;
@@ -59,6 +61,58 @@ public final class CompletionUndoManager<C> implements UndoManager<C> {
     CompletionUndoManager(UndoManager<C> delegate, CompletionUndoFactory.RebasableQueue<?> queue) {
         this.delegate = delegate;
         this.queue = queue;
+    }
+
+    /**
+     * The undo and redo steps of {@code area}'s document as plain data, or null when its history is not one of plain
+     * text edits (undo is off, a live-collaboration session). What undoes together is one step. Copies the changes'
+     * references only: cheap enough for the FX thread at a save.
+     */
+    public static @Nullable UndoSteps stepsOf(CodeArea area) {
+        return area.getUndoManager() instanceof CompletionUndoManager<?> manager ? manager.steps() : null;
+    }
+
+    private @Nullable UndoSteps steps() {
+        var groupOf = new IdentityHashMap<Object, Group<C>>();
+        for (var group : newestFirst()) {
+            if (group.valid) group.changes.forEach(change -> groupOf.putIfAbsent(change, group));
+        }
+        List<?> entries = queue.changes();
+        int position = queue.position();
+        var steps = new ArrayList<List<UndoSteps.Change>>();
+        int undoCount = 0;
+        Group<C> last = null;
+        for (int i = 0; i < entries.size(); i++) {
+            if (!(entries.get(i) instanceof List<?> batch)) return null;
+            var step = new ArrayList<UndoSteps.Change>(batch.size());
+            for (Object change : batch) {
+                if (!(change instanceof PlainTextChange plain)) return null;
+                step.add(new UndoSteps.Change(plain.getPosition(), plain.getRemoved(), plain.getInserted()));
+            }
+            Group<C> group = groupOf.get(entries.get(i));
+            if (group != null && group == last && i != position) {
+                steps.getLast().addAll(step); // changes of a step are applied in order, so joining is appending
+            } else {
+                steps.add(step);
+            }
+            last = group;
+            if (i < position) undoCount = steps.size();
+        }
+        return new UndoSteps(List.copyOf(steps), undoCount);
+    }
+
+    /** Replaces the history of {@code area}'s document with {@code steps}, which belong to exactly its text. */
+    public static void restore(CodeArea area, UndoSteps steps) {
+        if (!(area.getUndoManager() instanceof CompletionUndoManager<?> manager)) return;
+        var entries = new ArrayList<List<PlainTextChange>>();
+        for (List<UndoSteps.Change> step : steps.steps()) {
+            var batch = new ArrayList<PlainTextChange>(step.size());
+            for (UndoSteps.Change c : step) batch.add(new PlainTextChange(c.position(), c.removed(), c.inserted()));
+            entries.add(batch);
+        }
+        manager.queue.seed(entries, steps.steps().size() - steps.undoCount());
+        manager.forgetHistory();
+        manager.preventMerge(); // the first edit is a step of its own
     }
 
     /** Undo and redo entries the queue holds (tests of its bounds). */

@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 223;
+    public static final int SCHEMA_VERSION = 224;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -517,6 +517,9 @@ public class Settings {
     /** Local File History: on by default — silently snapshots local files on save/auto-save/external
      *  reload so prior versions can be browsed, diffed, and restored independently of VCS. */
     private boolean localHistory = true;
+    /** Keeps the undo steps of a saved file under {@code <config>/undo/} until it is opened again. Off by default: they
+     *  hold text the user deleted, in plain text. */
+    private boolean savedUndoHistory = false;
     /** Crash recovery: on by default — while a buffer has unsaved changes a copy of its text is kept under
      *  {@code <config>/recovery/} and offered back on the next launch if Editora did not close normally. */
     private boolean crashRecovery = true;
@@ -3919,6 +3922,14 @@ public class Settings {
 
     public void setLocalHistory(boolean localHistory) {
         this.localHistory = localHistory;
+    }
+
+    public boolean isSavedUndoHistory() {
+        return savedUndoHistory;
+    }
+
+    public void setSavedUndoHistory(boolean savedUndoHistory) {
+        this.savedUndoHistory = savedUndoHistory;
     }
 
     public boolean isCrashRecovery() {

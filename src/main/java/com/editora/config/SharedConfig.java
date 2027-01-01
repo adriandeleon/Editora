@@ -52,6 +52,7 @@ import com.editora.macro.MacroStore;
 import com.editora.perf.BlockingSites;
 import com.editora.plugin.PluginInstaller;
 import com.editora.process.BlockingTasks;
+import com.editora.recovery.SavedUndoStore;
 import com.editora.secrets.EncryptedFileStore;
 import com.editora.secrets.SecretStore;
 import com.editora.vfs.RemoteConnection;
@@ -87,6 +88,7 @@ public class SharedConfig {
     private final ObjectMapper json = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
 
     private final Path configDir;
+    private final SavedUndoStore savedUndo;
     /** Whether this instance was started in dev mode ({@code --dev}); surfaced in the UI (toolbar badge). */
     private final boolean dev;
     /** Performs settings/session writes off the FX thread (async for the frequent path, flush for durable). */
@@ -253,6 +255,7 @@ public class SharedConfig {
 
     public SharedConfig(Path configDir, boolean dev) {
         this.configDir = configDir;
+        this.savedUndo = new SavedUndoStore(configDir);
         this.dev = dev;
         this.sync = new StoreSync(configDir, json);
         this.historyFiles = new HistoryIndexFiles(getHistoryFile(), json, sync);
@@ -828,6 +831,16 @@ public class SharedConfig {
     public void cancelPendingWrite(Path file) {
         writer.cancel(file);
         sync.forget(file);
+    }
+
+    /** The undo steps kept for saved files. Blocking: from {@link #queueWrite} or a read worker. */
+    public SavedUndoStore savedUndo() {
+        return savedUndo;
+    }
+
+    /** Runs {@code write} on the config writer, in turn and before the quit ends; it must handle its own failures. */
+    public void queueWrite(Runnable write) {
+        writer.run(write);
     }
 
     /**

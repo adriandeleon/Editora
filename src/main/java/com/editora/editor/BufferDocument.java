@@ -11,6 +11,7 @@ import com.editora.editops.LineEndings;
 import com.editora.editops.WholeDocumentEdit;
 import com.editora.editor.EditorBuffer.PreparedEdit;
 import com.editora.editor.fold.NarrowCarry;
+import com.editora.editor.undo.CompletionUndoManager;
 import com.editora.perf.OffFx;
 import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.NavigationActions.SelectionPolicy;
@@ -146,6 +147,9 @@ final class BufferDocument {
         }
         b.forgetHistoryAtNarrowBoundary(
                 false); // the load is the baseline, not an undo step: undoing it emptied the file
+        if (loaded.undo() != null) {
+            CompletionUndoManager.restore(b.area, loaded.undo()); // the steps kept when this text was saved
+        }
         b.captureUndoCheckpoint(); // ...and the Undo History baseline is the loaded text, not the loading shell
         refilter.run();
         b.dirty.set(false);

@@ -52,6 +52,7 @@ import com.editora.base.Os;
 import com.editora.base.PathDisplay;
 import com.editora.config.ConfigManager;
 import com.editora.config.RecentFiles;
+import com.editora.config.SharedConfig;
 import com.editora.config.WorkspaceState;
 import com.editora.crypto.EncryptedFiles;
 import com.editora.editops.LineEndings;
@@ -80,6 +81,8 @@ import com.editora.perf.OffFx;
 import com.editora.perf.Startup;
 import com.editora.process.ElevatedSave;
 import com.editora.process.ProcessRunner;
+import com.editora.recovery.SavedUndoStore;
+import com.editora.recovery.UndoSteps;
 import com.editora.text.LanguageRegistry;
 import com.editora.text.LongLineFiles;
 import com.editora.vfs.RemoteFileSystems;
@@ -167,6 +170,9 @@ final class FileWorkflowCoordinator {
         volatile com.editora.editorconfig.@Nullable EditorConfigProperties found;
         /** The payload worked out again by them, when they differed from the ones captured. */
         volatile @Nullable SavePayload again;
+        /** The undo steps around the captured text, when they are kept ({@link #keepUndo}). */
+        @Nullable
+        UndoSteps undo;
 
         SaveRules(@Nullable SaveInputs inputs) {
             this.inputs = inputs;
@@ -651,7 +657,7 @@ final class FileWorkflowCoordinator {
                 if (hook != null) {
                     hook.run();
                 }
-                PreparedLoad load = prepareLoad(file, classifyBinary).preparedFor(buffer);
+                PreparedLoad load = prepareLoadFor(buffer, file, classifyBinary);
                 Platform.runLater(() -> ifWindowOpen(() -> host.finishAsyncOpen(tab, buffer, load)));
             } catch (IOException | RuntimeException e) {
                 boolean fresh = newIfMissing && isNewFileTarget(file);
@@ -914,7 +920,7 @@ final class FileWorkflowCoordinator {
      * </ul>
      */
     String loadInto(EditorBuffer buffer, Path file) throws IOException {
-        String note = applyPreparedLoad(buffer, prepareLoad(file, false).preparedFor(buffer));
+        String note = applyPreparedLoad(buffer, prepareLoadFor(buffer, file, false));
         notePerfContentLoaded(buffer);
         return note;
     }
@@ -1148,28 +1154,7 @@ final class FileWorkflowCoordinator {
             if (content == null || document != null) {
                 return this;
             }
-            return new PreparedLoad(
-                    file,
-                    content,
-                    size,
-                    mtime,
-                    lines,
-                    maxLineLength,
-                    charset,
-                    editorConfig,
-                    binary,
-                    large,
-                    heavy,
-                    longLine,
-                    truncated,
-                    log,
-                    logOffset,
-                    tail,
-                    sourceBytes,
-                    declaredCharset,
-                    fingerprint,
-                    buffer.prepareInitialContent(content, longLine),
-                    encrypted);
+            return with(buffer.prepareInitialContent(content, longLine));
         }
 
         /**
@@ -1181,6 +1166,10 @@ final class FileWorkflowCoordinator {
             if (content == null || document != null) {
                 return this;
             }
+            return with(InitialDocument.ofText(content));
+        }
+
+        private PreparedLoad with(InitialDocument prepared) {
             return new PreparedLoad(
                     file,
                     content,
@@ -1201,7 +1190,7 @@ final class FileWorkflowCoordinator {
                     sourceBytes,
                     declaredCharset,
                     fingerprint,
-                    InitialDocument.ofText(content),
+                    prepared,
                     encrypted);
         }
 
@@ -1241,6 +1230,50 @@ final class FileWorkflowCoordinator {
             }
         }
         return new TextStats(lines, Math.max(maxLineLength, lineLength));
+    }
+
+    /** {@link #prepareLoad} with the paragraphs built for {@code buffer} and, when kept, the undo steps of its text. */
+    PreparedLoad prepareLoadFor(EditorBuffer buffer, Path file, boolean sniffBinary) throws IOException {
+        PreparedLoad load = prepareLoad(file, sniffBinary).preparedFor(buffer);
+        SavedUndoStore store = host.config().shared().savedUndo();
+        if (!host.config().getSettings().isSavedUndoHistory()) {
+            store.clear(); // also when it was turned off in the settings file, or reset
+            return load;
+        }
+        InitialDocument document = load.document();
+        if (document == null || load.encrypted() || load.truncated() || !Vfs.isLocal(file)) {
+            return load;
+        }
+        UndoSteps undo = store.read(file, document.text(), document.textFingerprint());
+        return undo == null ? load : load.with(document.withUndo(undo));
+    }
+
+    void savedUndoChanged(boolean on) {
+        savedUndoChanged(host.config().shared(), on);
+    }
+
+    /** Off: the histories kept so far are deleted, as the setting says. */
+    static void savedUndoChanged(SharedConfig shared, boolean on) {
+        if (!on) {
+            shared.queueWrite(shared.savedUndo()::clear);
+        }
+    }
+
+    /** Keeps the undo steps captured with {@code request}, whose file was just written, for its next opening. */
+    private void keepUndo(SaveRequest request) {
+        Path target = request.target();
+        if (!host.config().getSettings().isSavedUndoHistory() || !Vfs.isLocal(target)) {
+            return;
+        }
+        UndoSteps undo = request.seal() == null ? request.rules().undo : null;
+        SavedUndoStore store = host.config().shared().savedUndo();
+        host.config().shared().queueWrite(() -> {
+            if (undo == null) {
+                store.remove(target); // encrypted now, or without undo: what was kept is not its history
+            } else {
+                store.write(target, undo, LineEndings.toLf(request.content()), LineEndings.toLf(request.savedText()));
+            }
+        });
     }
 
     PreparedLoad prepareLoad(Path file, boolean sniffBinary) throws IOException {
@@ -2785,6 +2818,7 @@ final class FileWorkflowCoordinator {
                 encryption.saved(buffer, target, request.seal());
                 host.historyCoordinator()
                         .recordSaved(target, request.content(), HistoryRevision.REASON_SAVE, savedEncoding(request));
+                keepUndo(request);
                 acknowledgeLatestCommit(buffer);
                 settleSaveNotes(request);
                 if (request.ticket().isCurrent() && !buffer.isDisposed()) {
@@ -3270,6 +3304,7 @@ final class FileWorkflowCoordinator {
         SaveInputs inputs = saveInputs(
                 buffer, content, file, !saveAs && host.editorSettings().editorConfigEnabled());
         SaveRules rules = new SaveRules(inputs);
+        rules.undo = host.config().getSettings().isSavedUndoHistory() ? buffer.undoSteps() : null;
         SavePayload payload = new SavePayload(content, new SaveEncoding.Plan(null, null, null), SaveNotes.NONE);
         EncryptionCoordinator.Seal seal = encryption.sealFor(buffer, file);
         if (seal == EncryptionCoordinator.Seal.REFUSED) {
@@ -3726,6 +3761,7 @@ final class FileWorkflowCoordinator {
                         request.content(),
                         autoSave ? HistoryRevision.REASON_AUTOSAVE : HistoryRevision.REASON_SAVE,
                         savedEncoding(request));
+        keepUndo(request);
         acknowledgeLatestCommit(request.buffer());
         if (request.saveAs()
                 && request.buffer().getPath() != null

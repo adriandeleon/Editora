@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Undo can outlive closing a file.** With **Settings → Workspace → Keep undo history when a file is closed** on, undo
+  and redo go on where they were when you reopen a saved file, also after a restart. Off by default, because the history
+  holds text you deleted; encrypted and remote files are left out.
 - **`editora --wait` works as git's editor.** `--wait` (`-w`) keeps the command running until the files it opened are
   closed, so `git config --global core.editor "editora --wait"` and `EDITOR="editora --wait"` work; with `--diff-ui`
   it waits for the diff window, for `git difftool`. When no editor is running, one is started and stays open.
@@ -29,6 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Export Configuration leaves out unsaved text.** The archive included the crash-recovery copies of files with unsaved
+  changes.
 - **Stop ends a remote program debugged with GDB.** With a program under `gdbserver`, Stop could leave both the program
   and the server running: always when the program was running rather than paused, and now and then at a breakpoint on a
   busy machine. Editora now pauses the program first and lets GDB end it before closing GDB. A program that `gdbserver`

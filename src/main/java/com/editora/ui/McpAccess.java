@@ -161,7 +161,7 @@ final class McpAccess {
     /**
      * The commands that decide what an MCP client, or an agent, may do unasked: whether its edits and commands are
      * asked about, whether the server and the Claude Code connection run at all, whether the in-app agent gets
-     * Editora's tools, and the safety nets an edit relies on (read-only, Local History, crash recovery, admin save,
+     * Editora's tools, and the safety nets an edit relies on (read-only, Local History, crash recovery, the kept undo history, admin save,
      * remote execution, remote images). An agent that could run one could approve itself: one {@code Run} on a
      * harmless-looking toggle, or none at all with command asking off, and its next edits land unseen
      * (MCP review 2026-11-29, finding 1). {@code mcp.forgetAllowedCommands} only makes it stricter and is not here.
@@ -175,6 +175,7 @@ final class McpAccess {
             "view.toggleReadOnly",
             "view.toggleLocalHistory",
             "view.toggleCrashRecovery",
+            "view.toggleSavedUndoHistory",
             "view.toggleAdminSave",
             "file.saveAsAdmin",
             "remote.toggleExecution",

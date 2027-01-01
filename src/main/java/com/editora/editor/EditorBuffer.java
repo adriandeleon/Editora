@@ -118,6 +118,7 @@ import com.editora.markdown.MarkdownLint;
 import com.editora.markdown.MarkdownTable;
 import com.editora.maven.PomFiles;
 import com.editora.mermaid.MaidOutput;
+import com.editora.recovery.UndoSteps;
 import com.editora.run.MainMethodScanner;
 import com.editora.snippet.ParsedSnippet;
 import com.editora.snippet.Snippet;
@@ -2763,6 +2764,12 @@ public class EditorBuffer implements TabContent {
 
     public boolean lineCommand(LineCommand command) {
         return caretOps.lineCommand(command);
+    }
+
+    /** The undo and redo steps around the whole document's text, or null when there are none to keep (see {@code stepsOf}). */
+    public @Nullable UndoSteps undoSteps() {
+        // Narrowed or filtered, the steps belong to the part that shows, not to the file's text.
+        return isNarrowed() || logView.filtered() ? null : CompletionUndoManager.stepsOf(area);
     }
 
     public boolean completeStatement() {

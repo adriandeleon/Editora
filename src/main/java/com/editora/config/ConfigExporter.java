@@ -19,6 +19,8 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import com.editora.plugin.PluginInstaller;
+import com.editora.recovery.RecoveryStore;
+import com.editora.recovery.SavedUndoStore;
 import com.editora.secrets.EncryptedFileStore;
 
 /**
@@ -150,6 +152,8 @@ public final class ConfigExporter {
                 || relative.startsWith("jdtls-shared-index/")
                 || relative.startsWith("history/")
                 || relative.startsWith("sync/")
+                || relative.startsWith(SavedUndoStore.DIR_NAME + "/") // text the user deleted
+                || relative.startsWith(RecoveryStore.DIR_NAME + "/") // and text not saved yet
                 || relative.startsWith(EncryptedFileStore.DIR + "/") // the AI keys, encrypted
                 || relative.startsWith("cache/") // rebuilt on demand (the HTTP response-handler runner)
                 || relative.startsWith(ConfigImport.BACKUPS_DIR + "/")) { // copies made before an import

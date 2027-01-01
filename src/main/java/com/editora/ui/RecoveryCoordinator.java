@@ -115,6 +115,7 @@ final class RecoveryCoordinator {
     void registerCommands(CommandRegistry registry) {
         registry.register(Command.of("file.recoverUnsavedEdits", () -> showOffer(true)));
         registry.register(Command.of("view.toggleCrashRecovery", this::toggle));
+        registry.register(Command.of("view.toggleSavedUndoHistory", this::toggleSavedUndo));
     }
 
     /** Connects this window to the process's recovery service. */
@@ -382,6 +383,18 @@ final class RecoveryCoordinator {
         host.setStatus(tr(
                 "status.settingToggled",
                 tr("command.view.toggleCrashRecovery"),
+                tr(next ? "common.on" : "common.off")));
+    }
+
+    private void toggleSavedUndo() {
+        boolean next = !host.settings().isSavedUndoHistory();
+        host.settings().setSavedUndoHistory(next);
+        host.requestSave();
+        files.savedUndoChanged(next);
+        host.syncSettingsWindow();
+        host.setStatus(tr(
+                "status.settingToggled",
+                tr("command.view.toggleSavedUndoHistory"),
                 tr(next ? "common.on" : "common.off")));
     }
 

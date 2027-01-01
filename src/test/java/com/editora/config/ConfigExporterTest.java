@@ -234,6 +234,13 @@ class ConfigExporterTest {
     }
 
     /** The one-click ShellCheck / shfmt install: binaries for this machine's OS, not configuration. */
+    /** Text the user deleted, and text not saved yet: neither is configuration. */
+    @Test
+    void keptUndoStepsAndRecoveryCopiesAreLeftOut() {
+        assertFalse(ConfigExporter.included("undo/0a1b.undo"));
+        assertFalse(ConfigExporter.included("recovery/s1/b1.rec"));
+    }
+
     @Test
     void installedToolBinariesAreNotExported(@TempDir Path cfg, @TempDir Path home) throws Exception {
         for (String file : List.of(

@@ -1,6 +1,7 @@
 package com.editora.editor.undo;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.function.ToLongFunction;
 
 import org.fxmisc.undo.impl.ChangeQueue;
@@ -152,6 +153,19 @@ final class BudgetedChangeQueue<C> implements ChangeQueue<C> {
     @Override
     public QueuePosition getCurrentPosition() {
         return new Position(revisionBefore(position));
+    }
+
+    /** Every entry, oldest first; {@link #position()} of them lie before the position. */
+    List<C> changes() {
+        List<C> out = new ArrayList<>(entries.size());
+        for (Entry<C> entry : entries) {
+            out.add(entry.change());
+        }
+        return out;
+    }
+
+    int position() {
+        return position;
     }
 
     /** Entries currently held (undo and redo sides together). */
