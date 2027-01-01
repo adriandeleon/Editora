@@ -29,6 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A guest's huge paste no longer breaks a live session.** In Live Collaboration, a guest pasting more than one message
+  can carry (32 MB) lost the connection, and each reconnect sent the paste again until Editora gave up. The guest now
+  stays in the session with the host's text, and a comparison opens with what they had pasted.
 - **Stop ends a remote program debugged with GDB.** With a program under `gdbserver`, Stop could leave both the program
   and the server running: always when the program was running rather than paused, and now and then at a breakpoint on a
   busy machine. Editora now pauses the program first and lets GDB end it before closing GDB. A program that `gdbserver`

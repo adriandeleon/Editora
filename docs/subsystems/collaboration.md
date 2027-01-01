@@ -29,7 +29,8 @@ From the bottom up; each one is tested without the ones above it.
    host's hands; more are refused (`REFUSED_LIMIT`). A folder is watched only once its listing succeeded. When the last
    guest parts from a document, `Files.unused` lets the host close a background tab it opened only for guests.
    A message too large for a frame (`Frames.fits`) is never sent: `HostEndpoint` sends that guest `Ended` for the
-   document instead, which would otherwise close the connection and be sent again on every reconnect.
+   document instead, which would otherwise close the connection and be sent again on every reconnect. A guest's own
+   edit too large to send (`GuestEndpoint.submit`) resyncs its copy, and the edit comes back through `unsentEditsLost`.
 4. **The network** — [`collab/net/`](../../src/main/java/com/editora/collab/net): framed JSON (`Frames`, 4-byte
    length) over TLS 1.3 (`TlsIdentity`: a certificate made for the session, held in memory, pinned by the
    invitation's SHA-256). `CollabServer` runs the `Handshake` (hello, a 32-byte challenge, the guest's SSH-key

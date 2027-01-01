@@ -132,13 +132,36 @@ public final class GuestEndpoint implements Resumable {
             peers.put(AgentNames.of(as, self), after); // the agent's caret, here too
         }
         if (s != null && !disconnected) {
-            send(submit(s));
+            submit(s);
         }
         port.peers(peers.view());
     }
 
-    private CollabMessage.Submit submit(CollabClient.Submit s) {
-        return new CollabMessage.Submit(doc, s.revision(), s.seq(), s.op(), s.selection(), s.as());
+    /**
+     * Sends {@code s} to the host. One too large for a frame (a huge paste) is not sent: it would close the connection,
+     * and be sent again on each reconnect, for ever. This guest takes the host's document again instead, and the edits
+     * made here are handed back ({@link DocumentPort#unsentEditsLost}).
+     */
+    private void submit(CollabClient.Submit s) {
+        String frame =
+                CollabCodec.encode(new CollabMessage.Submit(doc, s.revision(), s.seq(), s.op(), s.selection(), s.as()));
+        if (Frames.fits(frame)) {
+            link.send(frame);
+        } else {
+            startAgain("an edit made here is too large to send");
+        }
+    }
+
+    /** Asks the host for the document again, holding edits until it comes; those it has not seen are kept to offer. */
+    private void startAgain(String why) {
+        LOG.log(Level.WARNING, "Out of step with the host, asking for the document again: " + why);
+        if (unsent == null) {
+            unsent = unacknowledged();
+        }
+        client = null;
+        dropQuestions();
+        port.outOfStep();
+        send(new CollabMessage.Resync(doc));
     }
 
     /** This guest's caret or selection moved. */
@@ -299,7 +322,7 @@ public final class GuestEndpoint implements Resumable {
                         return; // a replayed ack: the rest goes out once resumed
                     }
                     if (next != null) {
-                        send(submit(next));
+                        submit(next);
                     } else {
                         Selection pending = c.takePendingPresence();
                         if (pending != null) {
@@ -335,7 +358,7 @@ public final class GuestEndpoint implements Resumable {
                     disconnected = false;
                     CollabClient.Submit again = c.unacknowledged();
                     if (again != null) {
-                        send(submit(again));
+                        submit(again);
                     }
                     if (wasDown) {
                         port.reconnected();
@@ -360,14 +383,7 @@ public final class GuestEndpoint implements Resumable {
                             "a host does not send " + m.getClass().getSimpleName());
             }
         } catch (CollabCodec.MalformedMessageException | RuntimeException e) {
-            LOG.log(Level.WARNING, "Out of step with the host, asking for the document again: " + e.getMessage());
-            if (unsent == null) {
-                unsent = unacknowledged();
-            }
-            client = null;
-            dropQuestions();
-            port.outOfStep();
-            send(new CollabMessage.Resync(doc));
+            startAgain(String.valueOf(e.getMessage()));
         }
     }
 

@@ -221,6 +221,69 @@ class EndpointsTest {
         assertEquals("small", s.ports.get("ana").text, "nothing half-applied");
     }
 
+    private static TextOp hugePasteAfter(String text) {
+        return TextOp.builder()
+                .retain(text.length())
+                .insert("\u4e2d".repeat(Frames.MAX_FRAME / 3 + 1))
+                .build();
+    }
+
+    @Test
+    void aGuestsPasteTooLargeForAFrameIsHandedBackRatherThanSentForEver() {
+        // COLLAB-10, the guest's side: the frame closed the connection, and each reconnect sent it again.
+        Session s = new Session("small", 100);
+        GuestEndpoint ana = s.join("ana");
+        s.drain();
+        StringPort port = s.ports.get("ana");
+        TextOp paste = hugePasteAfter("small");
+        String pasted = paste.apply("small");
+        port.text = pasted;
+        ana.localEdit(paste, null);
+        assertTrue(port.outOfStep, "no more edits until the host's document is back");
+        s.drain();
+
+        assertTrue(ana.started(), "still in the session");
+        assertEquals("small", port.text);
+        assertEquals("small", s.hostPort.text);
+        assertEquals(pasted, port.lost, "the paste is handed back");
+        TextOp more = TextOp.builder().retain(5).insert("!").build();
+        port.text = more.apply(port.text);
+        ana.localEdit(more, null);
+        s.drain();
+        assertEquals("small!", s.hostPort.text, "and later edits go through");
+    }
+
+    @Test
+    void aHugePasteMadeWhileAnotherEditIsOnItsWayOrTheConnectionIsDownIsHandedBackToo() {
+        for (boolean down : List.of(false, true)) {
+            Session s = new Session("small", 100);
+            s.resumable = true;
+            GuestEndpoint ana = s.join("ana");
+            s.drain();
+            StringPort port = s.ports.get("ana");
+            if (down) {
+                s.drop("ana");
+            } else {
+                TextOp first = TextOp.builder().retain(5).insert("!").build();
+                port.text = first.apply(port.text);
+                ana.localEdit(first, null); // on its way: the paste waits for its answer
+            }
+            TextOp paste = hugePasteAfter(port.text);
+            String pasted = paste.apply(port.text);
+            port.text = pasted;
+            ana.localEdit(paste, null);
+            if (down) {
+                s.resume("ana");
+            }
+            s.drain();
+
+            assertTrue(ana.started(), "down: " + down);
+            assertEquals(down ? "small" : "small!", s.hostPort.text, "down: " + down);
+            s.assertInStep();
+            assertEquals(pasted, port.lost, "down: " + down);
+        }
+    }
+
     @Test
     void aGuestStartsFromTheHostsTextAndEditsGoBothWays() {
         Session s = new Session("hello world", 100);
