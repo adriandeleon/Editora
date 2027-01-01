@@ -93,6 +93,9 @@ public class MainController implements McpBridge {
     // before every other field: the field initializers below take method references to them, and a method
     // reference reads its target when it is made.
 
+    /** The user's key rules file (keys that depend on the language, the selection and more). */
+    KeyRulesFile keyRules;
+
     /** How the key dispatcher is wired to this window; see {@link KeyDispatcherWiring}. */
     final KeyDispatcherWiring keyWiring = new KeyDispatcherWiring(this);
 
@@ -913,6 +916,7 @@ public class MainController implements McpBridge {
             }
         });
         this.config = config;
+        this.keyRules = new KeyRulesFile(config.getConfigDir(), this::setStatus, this::setError);
         this.registry = registry;
         this.keymap = keymap;
         // Right-click menus show each command's chord beside it, read from the live keymap as the menu bar is.

@@ -159,6 +159,8 @@ final class WindowCommandRegistrar {
 
         ConfigManager config();
 
+        void editKeyRules();
+
         CommandRegistry registry();
 
         MacroCoordinator macroCoordinator();
@@ -763,6 +765,7 @@ final class WindowCommandRegistrar {
         host.registry().register(Command.of("palette.show", host::onPalette));
         host.registry().register(Command.of("view.settings", host::onSettings));
         host.registry().register(Command.of("keymap.select", host.editorSettings()::chooseKeymap));
+        host.registry().register(Command.of("keymap.editRules", host::editKeyRules));
         // Vim mode: Vim's modal editing over the active keymap (VimSupport); its Control chords in Settings.
         host.registry()
                 .register(Command.of(

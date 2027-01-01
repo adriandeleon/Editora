@@ -73,6 +73,58 @@ class InteractiveRebaseFxTest {
         });
     }
 
+    /** GIT-10: the message of squashed commits is edited in the form, on the squashed commit or the one it goes into. */
+    @Test
+    void theMessageOfSquashedCommitsIsEditedTogether() throws Exception {
+        List<Commit> commits = List.of(
+                new Commit("a".repeat(40), "add a", "add a"),
+                new Commit("b".repeat(40), "add b", "add b\n\nwhy b"),
+                new Commit("c".repeat(40), "add c", "add c"));
+        FxTestSupport.runOnFx(() -> {
+            InteractiveRebaseDialog form = new InteractiveRebaseDialog(commits);
+            assertTrue(form.message.isDisabled(), "a picked commit keeps its message");
+            form.list.getSelectionModel().select(1);
+            key(form, KeyCode.S, "s", false);
+            assertFalse(form.message.isDisabled());
+            assertEquals("add a\n\nadd b\n\nwhy b", form.message.getText(), "both messages, to edit");
+            assertEquals(new Step(commits.get(1), Action.SQUASH), form.steps().get(1), "not edited: put together");
+
+            form.message.setText("a with b");
+            assertEquals(
+                    List.of(
+                            new Step(commits.get(0), Action.PICK),
+                            new Step(commits.get(1), Action.SQUASH, "a with b"),
+                            new Step(commits.get(2), Action.PICK)),
+                    form.steps());
+            form.list.getSelectionModel().select(0);
+            assertEquals("a with b", form.message.getText(), "the commit it goes into has the same message");
+            assertFalse(form.message.isDisabled());
+
+            form.list.getSelectionModel().select(2);
+            assertTrue(form.message.isDisabled());
+            assertEquals("add c", form.message.getText());
+            key(form, KeyCode.S, "s", false); // one squashed later adds its message to what was written
+            assertEquals("a with b\n\nadd c", form.message.getText());
+            assertEquals(
+                    List.of(
+                            new Step(commits.get(0), Action.PICK),
+                            new Step(commits.get(1), Action.SQUASH),
+                            new Step(commits.get(2), Action.SQUASH, "a with b\n\nadd c")),
+                    form.steps());
+
+            form.message.setText(" ");
+            assertFalse(form.runnable().get(), "a commit needs a message");
+            form.message.setText("all three");
+            assertTrue(form.runnable().get());
+
+            key(form, KeyCode.P, "p", false); // c on its own again, with its own message
+            assertEquals("add c", form.message.getText());
+            form.list.getSelectionModel().select(1);
+            key(form, KeyCode.P, "p", false);
+            assertTrue(form.changesNothing(), "nothing squashed: what was written for it is not used");
+        });
+    }
+
     /**
      * The rows as the form draws them, and the action box. Both are drawn only once the form is laid out in a scene,
      * as the window's pulse lays it out: here that is done on purpose, so what is read does not hang on a pulse.
@@ -179,6 +231,7 @@ class InteractiveRebaseFxTest {
                 assertEquals(3, form.rows.size(), "a, b and c: from the chosen commit to the tip");
                 form.list.getSelectionModel().select(1);
                 key(form, KeyCode.S, "s", false); // b into a
+                form.message.setText("a and b\n\nas one");
                 form.list.getSelectionModel().select(2);
                 key(form, KeyCode.D, "d", false); // c dropped
                 Button start = startButton(fx.controller.stage.getScene().getRoot());
@@ -187,14 +240,13 @@ class InteractiveRebaseFxTest {
             });
             settle(async, git);
 
-            assertEquals("add a", repo.git("log", "-1", "--format=%s").text().strip());
             assertEquals("2", repo.git("rev-list", "--count", "HEAD").text().strip(), "base, then a with b in it");
             assertTrue(Files.exists(repo.root.resolve("b.txt")));
             assertFalse(Files.exists(repo.root.resolve("c.txt")), "c was dropped");
             assertEquals(
-                    "add a\n\nadd b",
+                    "a and b\n\nas one",
                     repo.git("log", "-1", "--format=%B").text().strip(),
-                    "the squash kept both");
+                    "the message written for the squash");
         }
     }
 
