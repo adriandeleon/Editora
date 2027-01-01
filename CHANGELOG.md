@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Run any shell command on the selection.** *Shell: Filter Selection Through Command…* (`M-|` in the Emacs keymap)
+  replaces each selection, or the whole file, with what a command such as `sort | uniq` or `jq .` makes of it, as one
+  undo step. *Insert Command Output…* (`M-!`) puts what a command prints at every cursor, and *Send Selection to
+  Command…* only shows it. They run where the file is, on a remote host too. A command that fails changes nothing.
 - **`editora --wait` works as git's editor.** `--wait` (`-w`) keeps the command running until the files it opened are
   closed, so `git config --global core.editor "editora --wait"` and `EDITOR="editora --wait"` work; with `--diff-ui`
   it waits for the diff window, for `git difftool`. When no editor is running, one is started and stays open.
