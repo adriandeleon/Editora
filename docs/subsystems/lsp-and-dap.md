@@ -2973,10 +2973,15 @@ GDB does that by quitting, after it has answered `disconnect`, and cannot quit w
 16.3: killed before that, gdbserver and the program both stay). So for a GDB session on a debug server
 (`DapClient.setEndsProgramByQuitting`) Stop pauses a running program first and lets GDB exit by itself, five seconds in
 all, before it is killed. It is not told to `terminate`: under `gdbserver --attach` quitting lets the program go, and a
-`kill` would end one that was running before. `RemoteGdbStopFxTest` checks both with a stand-in GDB. Whether the
-program is stopped is asked with a stack trace, except after a Continue or a step with no stop since
-(`DapClient.letRun`): GDB answers a Continue before it lets the program run, and until then a stack trace too. It also drops a
-pause that comes that early, so Stop pauses again each half second until the program stops. From the moment Stop begins, a Continue still waiting for its breakpoints is not sent.
+`kill` would end one that was running before. Whether the program is stopped is asked with a stack trace, except after
+a Continue or a step with no stop since (`DapClient.letRun`): GDB answers a Continue before it lets the program run, and
+until then a stack trace too. It also drops a pause that comes that early, so Stop pauses again each half second until
+the program stops. From the moment Stop begins, a Continue still waiting for its breakpoints is not sent.
+CodeLLDB (1.12.3) ends the program, running or not, before it answers `disconnect`, so it only gets those five seconds
+to answer (`DapClient.setEndsProgramBeforeAnswering`). `RemoteNativeStopFxTest` checks both with a stand-in debugger.
+An `lldb` configuration's own `gdb-remote` or `process connect` is wrapped in `SetAsync(False)` and `SetAsync(True)`
+(`RemoteNativeAttach.waitingForStop`, from `LaunchRoute`): without the first CodeLLDB can read the process as not valid,
+without the second a `continue` after the connect never returns. A list that sets the mode itself is sent as written.
 Source maps (round 6 item 8): the command's third prompt (the folder the program was built in over there) and
 launch.json's `sourceFileMap` (`cppdbg`, and kept on a `gdb` configuration) become one map,
 `RemoteNativeAttach.sourceFileMap` (a string or `{editorPath}` per compiled path). CodeLLDB gets it as its own `sourceMap`;
