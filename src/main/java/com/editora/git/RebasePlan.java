@@ -47,7 +47,10 @@ public final class RebasePlan {
     /** A commit of the range: its hash, subject and whole message. */
     public record Commit(String hash, String subject, String message) {}
 
-    /** One row of the plan: a commit, what becomes of it, and (a reword's) its new message. */
+    /**
+     * One row of the plan: a commit, what becomes of it, and its message: a reword's new one, or on a squash, the whole
+     * message of the commit it is squashed into, in place of the messages put together so far (null puts them together).
+     */
     public record Step(
             Commit commit, Action action, @Nullable String message) {
 
@@ -65,6 +68,11 @@ public final class RebasePlan {
                 case SQUASH, FIXUP -> {
                     if (!kept) {
                         return "nothingToSquashInto"; // a squash needs a commit kept before it
+                    }
+                    if (step.action() == Action.SQUASH
+                            && step.message() != null
+                            && step.message().isBlank()) {
+                        return "emptyMessage";
                     }
                 }
                 case REWORD -> {
@@ -136,7 +144,13 @@ public final class RebasePlan {
                 }
                 case SQUASH -> {
                     lines.add("fixup " + c.hash());
-                    squashed.add(c.message());
+                    if (step.message() == null) {
+                        squashed.add(c.message());
+                    } else {
+                        message = step.message();
+                        squashed.clear();
+                        squashed.add(""); // a marker, as for a reword
+                    }
                 }
                 case FIXUP -> lines.add("fixup " + c.hash());
                 case DROP -> lines.add("drop " + c.hash());

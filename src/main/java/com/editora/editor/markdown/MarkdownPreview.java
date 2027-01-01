@@ -467,7 +467,7 @@ public final class MarkdownPreview {
                     reanchorQueued = false;
                     if (holdsAnchor()) {
                         ScrollPane p = pane;
-                        if (p != null && p.getVvalue() >= p.getVmax() && !holdsJump()) {
+                        if (p != null && atEnd() && !holdsJump()) {
                             p.setVvalue(p.getVmax()); // at the end: the end, not the held line (see reflow)
                         } else {
                             setScrollY(yOfLine(anchorLine));
@@ -498,8 +498,9 @@ public final class MarkdownPreview {
         double y = scrollY();
         if (!(Math.abs(y - reflowAtY) <= STILL_PX)) {
             reflowShift = 0; // measured at another place: what was owed there is not owed here
-            reflowAtEnd = at != null && at.getVvalue() >= at.getVmax();
+            reflowAtEnd = false;
         }
+        reflowAtEnd |= at != null && at.getVvalue() >= at.getVmax(); // or reached since it was first measured here
         reflowAtY = y;
         reflowShift += shift;
         if (reflowQueued) {
@@ -507,9 +508,9 @@ public final class MarkdownPreview {
         }
         reflowQueued = true;
         Platform.runLater(() -> {
-            reflowQueued = false;
             ScrollPane p = pane;
             if (p == null || p.getContent() != root) {
+                reflowQueued = false;
                 return;
             }
             double from = scrollY(); // what the reader sees now, in px: the same before and after the pane's layout
@@ -517,8 +518,9 @@ public final class MarkdownPreview {
             boolean still = Math.abs(from - reflowAtY) <= STILL_PX;
             // At the end, the reader stays there: blocks in view measured taller would otherwise leave them just
             // short of it (a CI flake of goToEndStaysAtTheEndOnceTheBlocksThereAreMeasured: 0.99989).
-            boolean atEnd = (p.getVvalue() >= p.getVmax() || (still && reflowAtEnd)) && !holdsJump();
+            boolean atEnd = atEnd() && !holdsJump();
             double by = still ? reflowShift : 0;
+            reflowQueued = false;
             reflowShift = 0;
             reflowAtY = Double.NaN;
             column.requestLayout();
@@ -539,6 +541,17 @@ public final class MarkdownPreview {
 
     /** Whether the reader was at the end at {@link #reflowAtY}. */
     private boolean reflowAtEnd;
+
+    /**
+     * Whether the reader is at the end: the pane is, or it was when a {@link #reflow} still pending was measured and
+     * nobody has scrolled since (the pane, laid out with the new height, kept its offset in px and so left the end).
+     */
+    private boolean atEnd() {
+        ScrollPane p = pane;
+        return p != null
+                && (p.getVvalue() >= p.getVmax()
+                        || (reflowQueued && reflowAtEnd && Math.abs(scrollY() - reflowAtY) <= STILL_PX));
+    }
 
     /** How far, in px, the place a reflow was measured at may seem to move and still be the same place: rounding. */
     private static final double STILL_PX = 1.0;
@@ -1172,7 +1185,7 @@ public final class MarkdownPreview {
         double keptY = 0;
         // At the end, a re-render that keeps the place keeps the end: through a source line it came back a pixel
         // short on macOS (0.999976), so Go to End did not stay at the end once the settled edit's render landed.
-        boolean atEnd = line < 0 && !keepJump && isShowing() && pane != null && pane.getVvalue() >= pane.getVmax();
+        boolean atEnd = line < 0 && !keepJump && isShowing() && atEnd();
         if (keepJump) {
             keptY = scrollY();
             topEntry = jumpEntry;

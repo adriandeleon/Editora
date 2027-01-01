@@ -918,8 +918,10 @@ its handshake are held and sent once it is ready (S12). A server that registers 
 (`workspace/didChangeWatchedFiles` through `client/registerCapability`) is sent only the events one of them takes:
 its glob (a string, matched against the whole path, or a `RelativePattern` below its `baseUri`) and its `kind` mask
 (`WatchedFileFilter`). One that registers none is sent every event under its root. Editora declares no dynamic
-registration for watched files, so most servers register none. A server two windows share (jdtls) is watched by
-each window: an event another window sent for the same file and kind in the last two seconds is not sent again
+registration for watched files, so most servers register none. That is on purpose (probed 2026-12-31): told that
+Editora supports it, terraform-ls registers only files under `.terraform/`, and a `.tf` file added outside the editor no
+longer clears its "No declaration found"; told of every change, as now, it does. pyright registers `**`, which changes
+nothing. A server two windows share (jdtls) is watched by each window: an event another window sent for the same file and kind in the last two seconds is not sent again
 (`LanguageServerSession.firstHearing`), and neither is the `java/projectConfigurationsUpdate` that follows a build
 file's change (review 2026-12-06, S11). It skips hidden, dependency and virtual-environment folders and the folders the root's `.gitignore`
 files leave out (nested ones too). A watcher registers at most 2,000 folders (300 when polling), level by level so build files near the top come
@@ -2971,7 +2973,10 @@ GDB does that by quitting, after it has answered `disconnect`, and cannot quit w
 16.3: killed before that, gdbserver and the program both stay). So for a GDB session on a debug server
 (`DapClient.setEndsProgramByQuitting`) Stop pauses a running program first and lets GDB exit by itself, five seconds in
 all, before it is killed. It is not told to `terminate`: under `gdbserver --attach` quitting lets the program go, and a
-`kill` would end one that was running before. `RemoteGdbStopFxTest` checks both with a stand-in GDB.
+`kill` would end one that was running before. `RemoteGdbStopFxTest` checks both with a stand-in GDB. Whether the
+program is stopped is asked with a stack trace, except after a Continue or a step with no stop since
+(`DapClient.letRun`): GDB answers a Continue before it lets the program run, and until then a stack trace too. It also drops a
+pause that comes that early, so Stop pauses again each half second until the program stops. From the moment Stop begins, a Continue still waiting for its breakpoints is not sent.
 Source maps (round 6 item 8): the command's third prompt (the folder the program was built in over there) and
 launch.json's `sourceFileMap` (`cppdbg`, and kept on a `gdb` configuration) become one map,
 `RemoteNativeAttach.sourceFileMap` (a string or `{editorPath}` per compiled path). CodeLLDB gets it as its own `sourceMap`;

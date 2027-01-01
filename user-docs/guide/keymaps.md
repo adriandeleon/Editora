@@ -264,6 +264,48 @@ and Windows and Linux keep the chord they had for that command.
 every keymap, to your other computers; which keymap each one uses stays its
 own.
 
+## Keys that depend on where you are
+
+A shortcut in Settings does the same thing everywhere. A **key rule** gives a
+key a command only where a condition holds, and leaves the key as it is
+elsewhere. **Keymap: Edit Key Rules** (`keymap.editRules`) opens the rules file,
+`key-rules.json` in your [config folder](/docs/configuration); saving it in
+Editora applies it in every window:
+
+```json
+[
+  { "key": "C-c C-c", "when": "language == python", "command": "run.context" },
+  { "key": "M-q", "when": "file == '*.md' || file == '*.txt'", "command": "edit.fillParagraph" },
+  { "key": "C-j", "when": "readOnly", "command": "" }
+]
+```
+
+`key` is written as the Emacs keymap writes keys, whatever your keymap: `C-` is
+Ctrl, `M-` is Alt (Option on macOS), `S-` is Shift and `Cmd-` is ⌘. `command` is
+a command's id, a saved macro's included; an empty one makes the key do nothing
+there. `when` can ask about:
+
+| Name | What it is |
+| --- | --- |
+| `language` | The language of the active file, such as `java` or `markdown` |
+| `file` | Its name |
+| `selection` | Something is selected |
+| `multipleCursors` | There is more than one cursor |
+| `readOnly` | The file cannot be edited |
+| `debugging` | A debug session is running |
+
+Compare a value with `==` or `!=`, where `*` stands for any text, and combine
+conditions with `&&`, `||`, `!` and parentheses. A rule with no `when` always
+applies. When several rules fit, the last one wins, and a rule wins over your
+keymap and your own shortcuts.
+
+A rule that cannot be read is left out, and the status bar says which one and
+why. As in Settings, a key cannot start with one that types a character. A
+sequence needs a first key that runs nothing by itself. Menus, tooltips and the
+palette keep showing the keymap's own shortcuts; the card that lists the keys
+after a prefix includes the rules. To run several commands from one key, give
+the key a [saved macro](/docs/macros).
+
 ## The reference pages
 
 - The [Commands](/commands) page lists every command grouped by area, with its
