@@ -918,8 +918,10 @@ its handshake are held and sent once it is ready (S12). A server that registers 
 (`workspace/didChangeWatchedFiles` through `client/registerCapability`) is sent only the events one of them takes:
 its glob (a string, matched against the whole path, or a `RelativePattern` below its `baseUri`) and its `kind` mask
 (`WatchedFileFilter`). One that registers none is sent every event under its root. Editora declares no dynamic
-registration for watched files, so most servers register none. A server two windows share (jdtls) is watched by
-each window: an event another window sent for the same file and kind in the last two seconds is not sent again
+registration for watched files, so most servers register none. That is on purpose (probed 2026-12-31): told that
+Editora supports it, terraform-ls registers only files under `.terraform/`, and a `.tf` file added outside the editor no
+longer clears its "No declaration found"; told of every change, as now, it does. pyright registers `**`, which changes
+nothing. A server two windows share (jdtls) is watched by each window: an event another window sent for the same file and kind in the last two seconds is not sent again
 (`LanguageServerSession.firstHearing`), and neither is the `java/projectConfigurationsUpdate` that follows a build
 file's change (review 2026-12-06, S11). It skips hidden, dependency and virtual-environment folders and the folders the root's `.gitignore`
 files leave out (nested ones too). A watcher registers at most 2,000 folders (300 when polling), level by level so build files near the top come
