@@ -36,6 +36,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Your own CodeLLDB remote configuration no longer gives up on a good connection.** An `lldb` configuration in
+  `launch.json` that connects with `gdb-remote` or `process connect` in its `processCreateCommands` could fail at once
+  with "Process is not valid" on a busy machine, as **Attach to Remote Program…** once did. The connection now waits
+  for the program's stop, and one made with `process connect` runs on to your breakpoints too.
+- **Stop ends a remote program debugged with CodeLLDB on a busy machine too.** CodeLLDB was closed when it took more
+  than a moment to end the program, which left the program and its `gdbserver` running. It now gets up to five seconds.
 - **The Markdown preview stays at its end while it is being updated.** When a block at the end turned out taller than
   expected just as the preview was re-rendered, the preview could jump back up from the end.
 - **Stop ends a remote program debugged with GDB.** With a program under `gdbserver`, Stop could leave both the program

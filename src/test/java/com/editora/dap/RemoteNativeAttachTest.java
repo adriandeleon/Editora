@@ -45,8 +45,46 @@ class RemoteNativeAttachTest {
                 RemoteNativeAttach.codelldb("/t", "board:2345", false).get("processCreateCommands"));
     }
 
+    /** Before: a launch.json's own connect was sent as written, and could fail with "Process is not valid." */
+    @Test
+    void aLaunchJsonsOwnConnectWaitsForTheProgramsStopToo() {
+        for (String connect : List.of(
+                "gdb-remote board:2345",
+                "process connect --plugin gdb-remote connect://board:2345",
+                " gdb-remote 2345")) {
+            assertEquals(
+                    List.of(
+                            "settings set target.x86-disassembly-flavor intel",
+                            "script lldb.debugger.SetAsync(False)",
+                            connect,
+                            "script lldb.debugger.SetAsync(True)", // or the continue would never return
+                            "continue"),
+                    routed(List.of("settings set target.x86-disassembly-flavor intel", connect, "continue")));
+        }
+    }
+
+    @Test
+    void commandsThatDoNotConnectOrSetTheModeThemselvesAreSentAsWritten() {
+        for (List<String> commands : List.of(
+                List.<String>of(),
+                List.of("process launch --stop-at-entry"),
+                List.of("process connected"),
+                List.of("script lldb.debugger.SetAsync(False)", "gdb-remote board:2345", "load"))) {
+            assertEquals(commands, routed(commands));
+        }
+    }
+
+    /** What CodeLLDB is sent for an {@code lldb} configuration with {@code commands}. */
+    private static Object routed(List<String> commands) {
+        return LaunchRoute.of(Map.of("type", "lldb", "request", "launch", "processCreateCommands", commands), Map.of())
+                .request()
+                .get("processCreateCommands");
+    }
+
     @Test
     void aRemoteRequestIsToldFromALocalOne() {
+        assertTrue(RemoteNativeAttach.isRemote(
+                Map.of("type", "lldb", "processCreateCommands", List.of("process connect connect://h:1"))));
         assertTrue(RemoteNativeAttach.isRemote(RemoteNativeAttach.gdb("/t", "h:1")));
         assertTrue(RemoteNativeAttach.isRemote(RemoteNativeAttach.codelldb("/t", "h:1", false)));
         assertFalse(RemoteNativeAttach.isRemote(Map.of("type", "gdb", "request", "attach", "pid", 42)));
