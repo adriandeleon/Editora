@@ -158,6 +158,17 @@ class MultiCaretCommandsFxTest {
         assertEquals("a\n^x\nb\n^y", shown(b));
     }
 
+    @Test
+    void shrinkSelectionForgetsItsStepsAfterAnEdit() throws Exception {
+        EditorBuffer b = open("a^a b^b\ncc dd ee", "java");
+        run(b, "edit.expandSelection");
+        run(b, "edit.expandSelection"); // both reach the line: one selection, and the step back is two carets
+        List<int[]> wide = FxTestSupport.callOnFx(b::caretSelections);
+        FxTestSupport.runOnFx(() -> b.getArea().deleteText(6, b.getArea().getLength())); // below the selection
+        run(b, "edit.shrinkSelection");
+        assertEquals(wide.size(), FxTestSupport.callOnFx(b::caretSelections).size(), "the text it knew is gone");
+    }
+
     // --- typing --------------------------------------------------------------------------------
 
     @Test
@@ -272,11 +283,14 @@ class MultiCaretCommandsFxTest {
         List<int[]> carets = new ArrayList<>();
         int start = -1;
         for (char c : marked.toCharArray()) {
-            switch (c) {
-                case '^' -> carets.add(new int[] {text.length(), text.length()});
-                case '<' -> start = text.length();
-                case '>' -> carets.add(new int[] {start, text.length()});
-                default -> text.append(c);
+            if (c == '^') {
+                carets.add(new int[] {text.length(), text.length()});
+            } else if (c == '<') {
+                start = text.length();
+            } else if (c == '>') {
+                carets.add(new int[] {start, text.length()});
+            } else {
+                text.append(c);
             }
         }
         return FxTestSupport.callOnFx(() -> {

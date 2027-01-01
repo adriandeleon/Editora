@@ -2650,7 +2650,7 @@ final class EditingCoordinator {
             List<int[]> from = several.caretSelections();
             EachCaret.look(MOTION_SITE, several, EachCaret.Ladder::wider, wider -> {
                 EachCaret.put(several, wider);
-                caretLadder.record(from, several.caretSelections());
+                caretLadder.record(several, from);
                 activateMark();
             });
             return;
@@ -2687,7 +2687,7 @@ final class EditingCoordinator {
             return;
         }
         EditorBuffer buffer = host.activeBuffer();
-        List<int[]> narrower = buffer == null ? null : caretLadder.narrower(buffer.caretSelections());
+        List<int[]> narrower = buffer == null ? null : caretLadder.narrower(buffer);
         if (buffer != null && narrower != null) {
             buffer.placeOccurrenceCarets(narrower, narrower.get(0)[0]);
             if (narrower.stream().anyMatch(c -> c[0] != c[1])) {

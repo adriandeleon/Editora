@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -150,6 +151,8 @@ final class EachCaret {
     static final class Ladder {
         private final Deque<List<int[]>> steps = new ArrayDeque<>();
         private List<int[]> last = List.of();
+        private WeakReference<@Nullable EditorBuffer> buffer = new WeakReference<>(null);
+        private long version;
 
         /** Each caret's next larger range; null when none has one. Pure. */
         static @Nullable List<int[]> wider(String text, List<int[]> carets) {
@@ -158,19 +161,26 @@ final class EachCaret {
             return same(next, carets) ? null : next;
         }
 
-        /** Records that {@code from} was widened, leaving {@code now}. */
-        void record(List<int[]> from, List<int[]> now) {
-            if (!same(from, last)) {
-                steps.clear(); // moved in between: a new ladder
-            }
-            steps.push(from);
-            last = now;
+        /** Whether {@code b}'s carets and text are as the last step left them: the steps are offsets into that text. */
+        private boolean continues(EditorBuffer b, List<int[]> carets) {
+            return buffer.get() == b && version == b.docVersion() && same(carets, last);
         }
 
-        /** The carets before the last step, or null when {@code now} is not where it left them. */
+        /** Records that {@code from} was widened to the carets {@code b} has now. */
+        void record(EditorBuffer b, List<int[]> from) {
+            if (!continues(b, from)) {
+                steps.clear(); // moved or edited in between: a new ladder
+            }
+            steps.push(from);
+            last = b.caretSelections();
+            buffer = new WeakReference<>(b);
+            version = b.docVersion();
+        }
+
+        /** The carets before the last step, or null when {@code b} is not as it left it. */
         @Nullable
-        List<int[]> narrower(List<int[]> now) {
-            if (steps.isEmpty() || !same(now, last)) {
+        List<int[]> narrower(EditorBuffer b) {
+            if (steps.isEmpty() || !continues(b, b.caretSelections())) {
                 return null;
             }
             last = steps.pop();
