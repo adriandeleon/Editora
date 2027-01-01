@@ -30,6 +30,7 @@ final class StandInRemoteGdb {
         boolean stopsAgain = "paused".equals(args[1]);
         boolean running = false;
         boolean entered = false;
+        boolean justLetRun = false;
         int attach = 0;
         DataInputStream in = new DataInputStream(System.in);
         for (String request = read(in); request != null; request = read(in)) {
@@ -47,11 +48,12 @@ final class StandInRemoteGdb {
                     stopped("attach");
                 }
                 case "stackTrace" -> {
-                    if (running) {
+                    if (running && !justLetRun) {
                         send("\"type\":\"response\",\"request_seq\":" + id + ",\"success\":false,\"command\":\""
                                 + command + "\",\"message\":\"notStopped\"");
                     } else {
                         answer(id, command, "{\"stackFrames\":[" + (entered ? frame : held) + "],\"totalFrames\":1}");
+                        justLetRun = false;
                     }
                 }
                 case "threads" -> answer(id, command, "{\"threads\":[{\"id\":1,\"name\":\"tally\"}]}");
@@ -61,16 +63,18 @@ final class StandInRemoteGdb {
                     answer(id, command, "{\"allThreadsContinued\":true}");
                     entered = true;
                     running = !stopsAgain;
+                    justLetRun = running; // GDB answers the next stack trace as if it were still stopped
                     if (stopsAgain) {
                         stopped("breakpoint");
                     }
                 }
                 case "pause" -> {
                     answer(id, command, "{}");
-                    if (running) {
+                    if (running && !justLetRun) {
                         running = false;
                         stopped("pause");
                     }
+                    justLetRun = false; // GDB drops a pause that comes before the program is really running
                 }
                 case "disconnect" -> {
                     answer(id, command, "{}");

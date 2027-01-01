@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Keys that depend on where you are.** A key rule gives a key a command only for a language, a file name, a selection,
+  several cursors, a read-only file or a debug session, such as `C-c C-c` running the file in
+  Python only. **Keymap: Edit Key Rules** opens the file, and saving it applies it.
 - **`editora --wait` works as git's editor.** `--wait` (`-w`) keeps the command running until the files it opened are
   closed, so `git config --global core.editor "editora --wait"` and `EDITOR="editora --wait"` work; with `--diff-ui`
   it waits for the diff window, for `git difftool`. When no editor is running, one is started and stays open.
@@ -27,15 +30,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it again the same way. A server that reloads itself, such as Vite, `next dev` or Uvicorn with `--reload`, gets no such
   line.
 
+- **Write the message of squashed commits in the Interactive Rebase form.** Select a commit marked Squash, or the one it
+  goes into, and the box below holds their messages put together, ready to edit. Before, a squash always kept both
+  messages as they were, and changing them took a second rebase or an amend.
+
 ### Fixed
 
+- **The Markdown preview stays at its end while it is being updated.** When a block at the end turned out taller than
+  expected just as the preview was re-rendered, the preview could jump back up from the end.
+- **Stop ends a remote program debugged with GDB.** With a program under `gdbserver`, Stop could leave both the program
+  and the server running: always when the program was running rather than paused, and now and then at a breakpoint on a
+  busy machine. Editora now pauses the program first and lets GDB end it before closing GDB, also when you press Stop
+  right after Continue. A program that `gdbserver`
+  had attached to (`--attach`) is let go and runs on.
 - **A guest's huge paste no longer breaks a live session.** In Live Collaboration, a guest pasting more than one message
   can carry (32 MB) lost the connection, and each reconnect sent the paste again until Editora gave up. The guest now
   stays in the session with the host's text, and a comparison opens with what they had pasted.
-- **Stop ends a remote program debugged with GDB.** With a program under `gdbserver`, Stop could leave both the program
-  and the server running: always when the program was running rather than paused, and now and then at a breakpoint on a
-  busy machine. Editora now pauses the program first and lets GDB end it before closing GDB. A program that `gdbserver`
-  had attached to (`--attach`) is let go and runs on.
 - **Clearing a breakpoint and pressing Continue no longer ends an Electron app.** With the breakpoint on a `return`,
   the app could die on the spot with exit code 133: vscode-js-debug resumed it before it removed the breakpoint, which
   crashes the V8 of Electron 45. Continue and the steps now wait until breakpoints you just changed are in place, in

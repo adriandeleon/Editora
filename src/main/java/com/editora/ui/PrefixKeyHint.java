@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.DoubleSupplier;
+import java.util.function.UnaryOperator;
 
 import javafx.animation.PauseTransition;
 import javafx.geometry.Insets;
@@ -70,6 +71,9 @@ final class PrefixKeyHint {
     private final VBox card = new VBox(header, grid);
     private final PauseTransition wait = new PauseTransition(DELAY);
 
+    /** Lays the user's key rules that hold now over the keymap's bindings. */
+    private UnaryOperator<Map<String, String>> overlay = UnaryOperator.identity();
+
     /** The prefix pending now, {@code ""} when none. */
     private String prefix = "";
 
@@ -104,6 +108,10 @@ final class PrefixKeyHint {
         // A window resized while the hint shows lays the list out again for the new size.
         sceneRoot.widthProperty().addListener((obs, was, now) -> relayoutIfShowing());
         sceneRoot.heightProperty().addListener((obs, was, now) -> relayoutIfShowing());
+    }
+
+    void setOverlay(UnaryOperator<Map<String, String>> newOverlay) {
+        overlay = newOverlay;
     }
 
     Node node() {
@@ -197,8 +205,8 @@ final class PrefixKeyHint {
             showRows(custom, customRows);
             return;
         }
-        List<KeymapContinuations.Continuation> keys =
-                keymap.continuations(prefix, id -> registry.get(id).isPresent());
+        List<KeymapContinuations.Continuation> keys = KeymapContinuations.after(
+                overlay.apply(keymap.bindings()), prefix, id -> registry.get(id).isPresent());
         if (keys.isEmpty()) {
             hide();
             return;

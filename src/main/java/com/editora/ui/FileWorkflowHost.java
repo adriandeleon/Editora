@@ -216,6 +216,7 @@ final class FileWorkflowHost implements FileWorkflowCoordinator.Host {
     @Override
     public void fileSaved(Path file) {
         mc.snippetCoordinator.fileSaved(file);
+        mc.keyRules.fileSaved(file);
         mc.deployments.fileSaved(file); // a deployment that uploads on save
         if (mc.windowManager != null && mc.windowManager.isSettingsFile(file)) {
             mc.windowManager.settingsFileSaved(mc::setStatus); // a hand edit applies on save
