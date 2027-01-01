@@ -23,6 +23,7 @@ import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
 import com.editora.editops.TextFingerprint;
+import com.editora.editops.UndoSteps;
 import com.editora.io.AtomicFileWrite;
 import com.editora.io.PathKeys;
 import org.jspecify.annotations.Nullable;

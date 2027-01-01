@@ -8,7 +8,7 @@ import java.util.function.Consumer;
 
 import javafx.beans.value.ObservableBooleanValue;
 
-import com.editora.recovery.UndoSteps;
+import com.editora.editops.UndoSteps;
 import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.model.PlainTextChange;
 import org.fxmisc.undo.UndoManager;

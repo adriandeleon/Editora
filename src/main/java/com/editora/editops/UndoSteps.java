@@ -1,10 +1,10 @@
-package com.editora.recovery;
+package com.editora.editops;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A document's undo and redo steps as plain data, for {@link SavedUndoStore}. Pure.
+ * A document's undo and redo steps as plain data, for keeping them from one opening of the file to the next. Pure.
  *
  * @param steps oldest first; each is the changes of one step, in the order they were made
  * @param undoCount how many of {@code steps} lie before the document's present text, so are undone; the rest are
@@ -16,7 +16,7 @@ public record UndoSteps(List<List<Change>> steps, int undoCount) {
     public record Change(int position, String removed, String inserted) {}
 
     /** Most removed and inserted characters kept for one file. */
-    static final int MAX_CHARS = 4 * 1024 * 1024;
+    public static final int MAX_CHARS = 4 * 1024 * 1024;
 
     public UndoSteps {
         steps = List.copyOf(steps);
@@ -33,7 +33,7 @@ public record UndoSteps(List<List<Change>> steps, int undoCount) {
      * These steps for a file whose saved text is {@code saved} where the document held {@code text}: saving may trim
      * lines or end the last one. That change becomes the newest step, and nothing is left to redo.
      */
-    UndoSteps saved(String text, String saved) {
+    public UndoSteps saved(String text, String saved) {
         if (text.equals(saved)) {
             return this;
         }
@@ -54,7 +54,7 @@ public record UndoSteps(List<List<Change>> steps, int undoCount) {
     }
 
     /** The steps nearest the present text that hold at most {@code maxChars}: undo steps first, then redo steps. */
-    UndoSteps within(int maxChars) {
+    public UndoSteps within(int maxChars) {
         long left = maxChars;
         int first = undoCount;
         while (first > 0 && chars(steps.get(first - 1)) <= left) {
@@ -76,7 +76,7 @@ public record UndoSteps(List<List<Change>> steps, int undoCount) {
     }
 
     /** Whether every step lies inside the document when undone and redone from a text of {@code length}. */
-    boolean fits(int length) {
+    public boolean fits(int length) {
         long now = length;
         for (int i = undoCount - 1; i >= 0; i--) {
             for (Change c : steps.get(i).reversed()) {

@@ -29,6 +29,7 @@ import com.editora.history.HistoryBlobStore;
 import com.editora.history.HistoryRevision;
 import com.editora.i18n.Messages;
 import com.editora.io.PathKeys;
+import com.editora.recovery.SavedUndoStore;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -120,6 +121,7 @@ class EncryptedFilesFxTest {
     void anEncryptedFileOpensAsItsTextAndSavesEncryptedAgain(@TempDir Path dir) throws Exception {
         try (AsyncTestScope async = new AsyncTestScope()) {
             FxWindowFixture fx = async.own(FxWindowFixture.create());
+            FxTestSupport.runOnFx(() -> fx.shared.getSettings().setSavedUndoHistory(true));
             Path file = dir.resolve("notes.md.gpg");
             Files.write(file, encryptFor("# Notes\n\nsecret\n", List.of(adrian), false));
             EditorBuffer buffer = open(fx, file);
@@ -145,6 +147,11 @@ class EncryptedFilesFxTest {
             assertEquals(EncryptedFiles.Kind.BINARY_MESSAGE, EncryptedFiles.sniff(onDisk), "still binary, as it was");
             assertFalse(new String(onDisk, StandardCharsets.ISO_8859_1).contains("secret"), "no plaintext on disk");
             assertEquals("# Notes\n\nsecret\nmore\n", decrypt(file));
+            FxTestSupport.drainFx();
+            fx.shared.awaitWrites();
+            assertFalse(
+                    Files.exists(fx.configDir.resolve(SavedUndoStore.DIR_NAME)),
+                    "its undo steps are its text: none are kept in plain text");
             assertTrue(FxTestSupport.callOnFx(() -> buffer.encryption().isEncrypted()));
         }
     }

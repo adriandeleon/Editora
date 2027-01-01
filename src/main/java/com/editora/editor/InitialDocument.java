@@ -7,7 +7,7 @@ import java.util.List;
 
 import com.editora.editops.LineEndings;
 import com.editora.editops.TextFingerprint;
-import com.editora.recovery.UndoSteps;
+import com.editora.editops.UndoSteps;
 import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.model.ReadOnlyStyledDocument;
 import org.fxmisc.richtext.model.ReadOnlyStyledDocumentBuilder;
