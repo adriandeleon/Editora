@@ -20,6 +20,8 @@ auto-close and auto-indent assists as live typing.
 | Cancel the recording | `macro.cancelRecording` | (palette) |
 | Replay the last macro | `macro.replayLast` | `C-x e` |
 | Replay N times | `macro.replayLastN` | (palette) |
+| Insert the counter | `macro.insertCounter` | `C-x C-k C-i` |
+| Set the counter | `macro.setCounter` | `C-x C-k C-c` |
 
 The other keymaps bind a smaller set by default: **Ctrl+Shift+R** starts or
 stops a recording in the CUA keymap, and **Ctrl+Shift+Q** replays the last macro
@@ -66,6 +68,30 @@ shows the progress (*Replaying macro… 120 of 500*), and **Esc** stops it. When
 steps could not run, the status bar says why: typing is skipped in a read-only
 buffer, and a step whose command does not exist is skipped and named.
 
+### Numbering with the counter
+
+**Macro: Insert Counter** types a number and counts on, so a macro can number
+what it writes. Record `item-`, Insert Counter, Enter: the recording writes
+`item-1`, and replaying it three times adds `item-2`, `item-3` and `item-4`.
+
+The counter starts at 1. **Macro: Set Counter…** takes another number, and a step
+after it when that is not 1:
+
+| You type | The counter writes |
+| --- | --- |
+| `1` | 1, 2, 3 |
+| `001` | 001, 002, 003 |
+| `10 +10` | 10, 20, 30 |
+| `5 -1` | 5, 4, 3 |
+
+Starting a recording puts the counter back to the number you set, and after that
+it goes on from one replay to the next. You can set it before or during a
+recording: setting it is never recorded as a step. Every macro of a window shares
+the one counter, and undo does not turn it back.
+
+Insert Counter also works outside macros. With
+[several cursors](/docs/editing), each gets its own number, from the top down.
+
 ## Saving and reusing
 
 | Action | Command |
@@ -108,6 +134,10 @@ key bindings are kept.
 ## Notes
 
 The recording hooks are inert when you're not recording, so there's no idle
-cost. Macros are not part of [settings sync](/docs/settings-sync). Their key
-bindings are synced with your other shortcuts, but on a computer that does not
-have the macro the shortcut does nothing.
+cost.
+
+[Settings sync](/docs/settings-sync#macros) keeps the macros you named the same on
+every computer once you turn on **Settings → Sync → Macros**. It is off by default,
+because a macro holds the text you typed while you recorded it. Their key bindings
+are synced with your other shortcuts; on a computer that does not have the macro,
+the shortcut does nothing.

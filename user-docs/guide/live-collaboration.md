@@ -158,7 +158,9 @@ Settings → Live Collab:
   SFTP.
 - A file whose text takes more than 16 MB is not shared. A shared file that
   grows past what one message can carry (32 MB, say from a huge paste on the
-  host's side) ends the guests' copies of it.
+  host's side) ends the guests' copies of it. A guest's own paste that large is
+  not shared: their copy goes back to the host's text, and a comparison opens
+  with what they had, to take parts of it back in smaller pieces.
 - Guests cannot start the host's builds, tests, debug sessions or terminals.
 - Admitting an **editor** means trusting them with code that runs on your
   machine, as you would someone who can push to your repository: they can

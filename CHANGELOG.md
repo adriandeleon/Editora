@@ -48,12 +48,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Run pane or an IDE window that is behind its source is restarted, and the agent hears when it listens on its port
   again, or gets its exit code and output when it does not come up. The Editora Agent asks you before a restart; Claude
   Code, Codex and other agents get the tool from Editora's MCP server.
+- **Settings sync can carry your keyboard macros.** **Settings → Sync → Macros** keeps the macros you named the same on
+  every computer. It is off until you turn it on, because a macro holds the text typed while it was recorded; the unnamed
+  last recording is never synced.
 - **The ADE's Run pane says when a running app is behind its source, and restarts it.** An app's row now says how many
   source files changed since it started (*3 files changed since it started*; the tooltip names the latest), for every
   language. **Restart** stops an app started from the Run pane or by an IDE window, waits until it has ended, and starts
   it again the same way. A server that reloads itself, such as Vite, `next dev` or Uvicorn with `--reload`, gets no such
   line.
 
+- **A counter for keyboard macros.** **Macro: Insert Counter** types a number and counts on, so each replay writes the
+  next one; **Macro: Set Counter…** chooses the start, the step and leading zeros (`001`, `10 +10`). With several cursors
+  each gets its own number. `C-x C-k C-i` and `C-x C-k C-c` in the Emacs keymap.
 - **Write the message of squashed commits in the Interactive Rebase form.** Select a commit marked Squash, or the one it
   goes into, and the box below holds their messages put together, ready to edit. Before, a squash always kept both
   messages as they were, and changing them took a second rebase or an amend.
@@ -76,6 +82,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   busy machine. Editora now pauses the program first and lets GDB end it before closing GDB, also when you press Stop
   right after Continue. A program that `gdbserver`
   had attached to (`--attach`) is let go and runs on.
+- **A guest's huge paste no longer breaks a live session.** In Live Collaboration, a guest pasting more than one message
+  can carry (32 MB) lost the connection, and each reconnect sent the paste again until Editora gave up. The guest now
+  stays in the session with the host's text, and a comparison opens with what they had pasted.
 - **Clearing a breakpoint and pressing Continue no longer ends an Electron app.** With the breakpoint on a `return`,
   the app could die on the spot with exit code 133: vscode-js-debug resumed it before it removed the breakpoint, which
   crashes the V8 of Electron 45. Continue and the steps now wait until breakpoints you just changed are in place, in
@@ -87,9 +96,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Editora's own tools were loaded into the program. Files changed by Claude Code, Codex, OpenCode or a shell command
   were not, so the agent went on debugging the old code and nothing said so. An edit made while an earlier one was
   still being loaded was also left out.
+- **Agents no longer fill your Projects list with worktrees.** When an agent opened a file through Editora's MCP server,
+  its repository was added to the list for good, also a linked Git worktree or a clone in the temporary folder that the
+  agent removed afterwards. Those now open in a window of their own without being listed, and go when it closes. Your
+  own repositories are listed as before.
 - **The ADE sees what a turn changed in a folder reached through a link.** In a project opened through a symbolic
   link (or under one, as `/var` is on macOS), a file an agent changed with a command was missing from the turn's
   **Diff** and from **Rewind**, because Git names the folder by its real path and the two were compared as text.
+- **Turning a kind of data on in Settings Sync no longer deletes it.** A kind that was switched off while another computer
+  sent changes looked emptied here when it was switched on again, and was removed from the repository and every computer.
 - **A review finding's Fix and Dismiss stay in view in the ADE's Diff pane and Review mode.** Under a hunk with a long
   code line, the finding's card was as wide as that line, so its buttons and the end of its text were off the pane. The
   card, and Review mode's comment field, are now as wide as what shows, wrap their text, and stay in place while the

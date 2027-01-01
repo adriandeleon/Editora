@@ -1,8 +1,8 @@
 # Settings sync
 
-Settings sync keeps five kinds of user data the same on every computer that connects to one Git
-repository of the user's: snippets, abbreviations, templates, the personal spell-check dictionary and
-the key-binding overrides.
+Settings sync keeps six kinds of user data the same on every computer that connects to one Git
+repository of the user's: snippets, abbreviations, templates, the personal spell-check dictionary,
+the key-binding overrides and the named keyboard macros (off by default).
 It is off by default. The rationale for the design is in
 [ADR 0012](../decisions/0012-settings-sync-git-transport.md).
 
@@ -15,12 +15,13 @@ It is off by default. The rationale for the design is in
 | Templates | `templates/<id>.json` | the file |
 | Personal dictionary | `dictionary.txt` | one word |
 | Key bindings | none: part of `settings.json` (see below) | one chord of one keymap and platform |
+| Macros | `macros.json`, without the last recording (see below) | one macro, by id |
 
 The repository has the same paths, plus `editora-sync.json` (`{"formatVersion": 1}`), `.gitattributes`
 (`* -text`) and a `README.md`; the key bindings are `keybindings.json` there. Nothing else is ever
 written to it: `SyncCategory.owns` decides which paths belong to a category, and a path outside the
-five is neither read nor pushed. The rest of `settings.json` (including which keymap is active),
-macros, themes, plugins and session files are not synced. The `sync*` keys in `settings.json`
+six is neither read nor pushed. The rest of `settings.json` (including which keymap is active),
+themes, plugins and session files are not synced. The `sync*` keys in `settings.json`
 describe one installation's connection and must stay local if settings are synced later.
 
 ## Key bindings
@@ -40,6 +41,16 @@ backup set, and on a write updates `Settings`, saves `settings.json` and rebuild
 every window (`WindowManager.reloadSharedKeymap`). That rebuild — after a rebind, a reset, a keymap
 switch or a hand-edited `settings.json` — calls `SettingsSync.keymapReloaded`, which marks sync dirty
 when the rendered overrides differ from the last ones seen.
+
+## Macros
+
+`syncMacros` is off by default: a macro holds the text typed while it was recorded, and a computer that already
+syncs must not start sending that by itself. `sync/MacrosFile` renders `macros.json` without the unnamed last
+recording and without `lastId`, which belong to one computer; `FileSyncTarget.write` puts this computer's recording
+back into the merged file, under another id when an incoming macro has taken its id. Ids are made from names (and the
+last recording always starts as `unnamed-macro`), so two computers that never synced can have different macros with
+one id: `MacrosFile.apart` gives the incoming one its own id, so neither is lost. `WindowManager.broadcastMacrosChanged`
+marks sync dirty; `SharedConfig.reloadMacros` reads what a sync wrote.
 
 ## Pieces
 
@@ -77,6 +88,9 @@ Git never merges. The base moves only at the very end, so a round interrupted an
 failed push) is repeated by the next one: this machine's edits still differ from the base and are sent
 again. Pointing the clone at another repository deletes the base, which makes the next round a first
 sync.
+
+The clone's `editora.baseCategories` names the categories the base stands for. The base commit also holds the files of
+categories that were off here; those are not compared with, so a category switched on later starts as a first sync.
 
 **First sync.** With no base, both sides look new: everything on both sides is kept, and a same-named
 entry that differs keeps this machine's version. Connect runs `SyncEngine.preview` first and, when the

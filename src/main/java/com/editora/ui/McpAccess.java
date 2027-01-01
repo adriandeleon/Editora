@@ -108,6 +108,20 @@ final class McpAccess {
         return new OnDemand(null, why);
     }
 
+    /**
+     * Whether the repository {@code repo} is a checkout agents make and remove: a linked Git worktree, or one in the
+     * system's temporary folder. Opened for a client, it is not added to the user's Projects list. Reads the disk: ask
+     * it off the FX thread.
+     */
+    static boolean throwaway(Path repo) {
+        return throwaway(repo, Path.of(System.getProperty("java.io.tmpdir")));
+    }
+
+    /** {@link #throwaway(Path)} with {@code temp} as the system's temporary folder. */
+    static boolean throwaway(Path repo, Path temp) {
+        return AdeRunningApps.worktreeRoot(repo) || PathContainment.isWithin(temp, repo);
+    }
+
     /** The nearest folder at or above {@code path} that holds a {@code .git} (a folder, or a worktree's file). */
     static @Nullable Path nearestRepository(Path path) {
         for (Path dir = path; dir != null; dir = dir.getParent()) {

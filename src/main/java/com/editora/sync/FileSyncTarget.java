@@ -109,7 +109,9 @@ public class FileSyncTarget implements SyncTarget {
 
     /** Replaces {@code path} with {@code text}, or deletes it when {@code text} is null. */
     protected void write(String path, @Nullable String text) throws IOException {
-        writeOrDelete(configDir.resolve(path), text);
+        // The last recording is this computer's own: it is in no synced file, and stays in the one here.
+        writeOrDelete(
+                configDir.resolve(path), MacrosFile.PATH.equals(path) ? MacrosFile.local(text, current(path)) : text);
     }
 
     /** Copies what {@code path} holds now to {@code copy}; false when there is nothing to copy. */

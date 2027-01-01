@@ -651,6 +651,10 @@ each of them keeps to these rules:
   refuse a buffer whose file is in the configuration directory or in version-control metadata,
   wherever it is and whoever opened it. `execute_command` is not confined: it runs any
   registered command, as the enable-MCP notice says.
+- **A throwaway checkout is not listed.** A file no window has opens its repository's project
+  (`McpWindowRouter`). A linked worktree or a repository in the temporary folder
+  (`McpAccess.throwaway`) gets a `ProjectManager.createTemporary` project, which its window's
+  close drops; any other repository is listed, as Open Folder lists it.
 - **A buffer is written through the buffer.** If any window has the file open, the write is an
   undoable whole-document edit of that buffer and nothing reaches the disk until the user
   saves.
