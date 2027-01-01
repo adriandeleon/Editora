@@ -16,6 +16,7 @@
   "Cmd-S-7": "edit.toggleComment",
   "Cmd-divide": "edit.toggleComment",
   "C-space": "edit.completion",
+  "M-/": "edit.completeWord",
   "C-S-space": "lsp.smartTypeCompletion",
   "Cmd-f": "find.show",
   "Cmd-r": "find.replace",

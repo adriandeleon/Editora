@@ -201,7 +201,7 @@ and ⇧⌘Space on macOS). The **CUA** keymap has the same language-server keys
 as VS Code: F2 Rename, F12 Go to Definition, Shift+F12 Find References, Ctrl+.
 Code Actions (⌘. on macOS) and Shift+Alt+F Format Document. Ctrl+Space opens
 the completion list in every keymap but Emacs, where it sets the mark and
-`C-M-i` or `M-/` completes. **Sublime Text**
+`C-M-i` completes. **Sublime Text**
 adds Ctrl+Shift+R Go to Symbol in Workspace (⌘⇧R) and Shift+Alt+F Format
 Document. The default **Emacs** keymap gathers the language-server
 commands under a `C-c l` prefix (`C-c l a` code actions, `C-c l g` generate,

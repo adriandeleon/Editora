@@ -559,7 +559,6 @@ Some of Emacs is left out of the port:
 - Registers hold text and positions only: there are no number, rectangle or
   window-configuration registers.
 - The mark ring is per buffer; there is no global mark ring across buffers.
-- There is no dabbrev. `M-/` opens completion instead, like `C-M-i`.
 
 ## String manipulation
 

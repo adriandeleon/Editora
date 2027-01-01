@@ -388,10 +388,18 @@ prefix.
 - **Prose buffers** (plain text and Markdown) get inline **ghost text**, a muted
   suffix you accept with **Tab**.
 
-Trigger manually with `C-M-i` or `M-/`. Completion also fires on a language
+Trigger manually with `C-M-i`. Completion also fires on a language
 server's advertised trigger characters, so `<` in HTML or `:` in CSS pops the
 popup. In the popup, **Up** / **Down** and `C-n` / `C-p` move the selection, and
 **Esc** or `C-g` dismisses it.
+
+**Edit: Complete Word from Open Files** (`edit.completeWord`; `M-/` in the Emacs
+keymap, Alt+/ in IntelliJ's) needs no language server: it completes the word
+before the cursor with one that is already in the file, the nearest above first,
+then those below, then the words of your other open tabs. Press it again for the
+next word, and once past the last one for what you typed. Case counts, unless
+only words in another case match. With several cursors it completes the same
+word at each.
 
 The code popup is IntelliJ-style: per-kind icons (class, method, keyword,
 snippet, and so on), the matched characters highlighted, deprecated items struck
