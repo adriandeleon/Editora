@@ -40,6 +40,7 @@ import javafx.collections.ListChangeListener;
 import javafx.fxml.FXMLLoader;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.Scene;
+import javafx.scene.control.Tab;
 import javafx.scene.image.Image;
 import javafx.scene.input.ScrollEvent;
 import javafx.scene.layout.BorderPane;
@@ -2881,11 +2882,56 @@ public class WindowManager {
         return confirmed;
     }
 
+    /**
+     * Asks once about the unsaved files of every window in {@code closing} when there are several (the passes that
+     * follow ask about what is left); false when the quit is off.
+     */
+    private static boolean settleAllUnsaved(
+            List<Holder> closing, Map<MainController, CloseCoordinator.ApprovalState> approvals) {
+        IdentityHashMap<Holder, List<Tab>> unsaved = new IdentityHashMap<>();
+        List<String> titles = new ArrayList<>();
+        Holder first = null;
+        for (Holder h : closing) {
+            CloseCoordinator closes = h.controller().closes;
+            List<Tab> tabs = closes.unsavedTabs();
+            unsaved.put(h, tabs);
+            titles.addAll(closes.titles(tabs));
+            first = first == null && !tabs.isEmpty() ? h : first;
+        }
+        if (first == null) {
+            return true;
+        }
+        if (titles.size() > 1) {
+            first.stage().toFront();
+            first.stage().requestFocus();
+        }
+        CloseCoordinator.All all = CloseCoordinator.askAboutAll(first.stage(), titles);
+        if (all == CloseCoordinator.All.CANCEL) {
+            return false;
+        }
+        for (Holder h : closing) {
+            CloseCoordinator closes = h.controller().closes;
+            List<Tab> tabs = unsaved.getOrDefault(h, List.of());
+            CloseCoordinator.ApprovalState approval = approvals.get(h.controller());
+            if (all == CloseCoordinator.All.SAVE && !closes.saveAll(tabs, null)) {
+                h.stage().toFront(); // the file that could not be saved is in front there
+                return false;
+            }
+            if (all == CloseCoordinator.All.DISCARD && approval != null) {
+                closes.discardAll(tabs, approval);
+            }
+        }
+        return true;
+    }
+
     private boolean confirmAndDisposeAllWindows() {
         List<Holder> closing = new ArrayList<>(windows);
         IdentityHashMap<MainController, CloseCoordinator.ApprovalState> approvals = new IdentityHashMap<>();
         for (Holder holder : closing) {
             approvals.put(holder.controller(), new CloseCoordinator.ApprovalState());
+        }
+        if (!settleAllUnsaved(closing, approvals)) {
+            return false;
         }
         // A prompt runs a nested FX event loop. While a later window is asking, an earlier window can receive
         // another edit/callback, so repeat until one complete cross-window pass required no prompts.

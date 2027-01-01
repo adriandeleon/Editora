@@ -320,6 +320,14 @@ final class CloseCoordinator {
     /** Asks about every unsaved tab of the window, then saves its session; {@code afterSave} as {@link #confirmSweep}. */
     boolean confirmCloseAll(@Nullable Runnable afterSave) {
         ApprovalState approvals = new ApprovalState();
+        List<Tab> unsaved = unsavedTabs();
+        All all = askAboutAll(stage, titles(unsaved));
+        if (all == All.CANCEL || (all == All.SAVE && !saveAll(unsaved, afterSave))) {
+            return false;
+        }
+        if (all == All.DISCARD) {
+            discardAll(unsaved, approvals);
+        }
         while (true) {
             Sweep sweep = confirmSweep(approvals, afterSave);
             if (!sweep.allowed()) {
@@ -330,6 +338,162 @@ final class CloseCoordinator {
                 return true;
             }
         }
+    }
+
+    /** What the one question about several unsaved tabs came to. */
+    enum All {
+        SAVE,
+        DISCARD,
+        /** Ask about each, one after the other; also where there are not several. */
+        EACH,
+        CANCEL
+    }
+
+    /** How many unsaved tabs the question names; it says how many more there are. */
+    private static final int NAMED = 12;
+
+    /** The words of the question about several unsaved tabs. Its answers: Save All (0), Discard All (1), Each (2). */
+    static Confirm.Choice unsavedAllQuestion(List<String> titles) {
+        List<String> lines = new ArrayList<>();
+        titles.stream().limit(NAMED).forEach(title -> lines.add("• " + title));
+        if (titles.size() > NAMED) {
+            lines.add(tr("dialog.unsavedAll.more", titles.size() - NAMED));
+        }
+        return Confirm.choice(
+                tr("dialog.unsaved.title"),
+                tr("dialog.unsavedAll.header", titles.size()),
+                String.join("\n", lines),
+                tr("dialog.saveAll"),
+                tr("dialog.discardAll"),
+                tr("dialog.unsavedAll.each"));
+    }
+
+    /** Asks once about all the unsaved tabs called {@code titles}; with fewer than two there is nothing to ask here. */
+    static All askAboutAll(Window owner, List<String> titles) {
+        if (titles.size() < 2) {
+            return All.EACH;
+        }
+        Confirm.Choice words = unsavedAllQuestion(titles);
+        Alert alert = Dialogs.styled(new Alert(Alert.AlertType.CONFIRMATION));
+        alert.initOwner(owner);
+        alert.setTitle(words.title());
+        alert.setHeaderText(words.header());
+        alert.setContentText(words.message());
+        ButtonType save = new ButtonType(words.answer(0));
+        ButtonType discard = new ButtonType(words.answer(1));
+        ButtonType each = new ButtonType(words.answer(2));
+        ButtonType cancel = Dialogs.cancel();
+        alert.getButtonTypes().setAll(save, discard, each, cancel);
+        MainController.styleUnsavedChangesButtons(alert, save, discard);
+        Dialogs.defaultTo(alert, save); // Enter keeps the work, as in the question about one
+        ButtonType picked = Dialogs.showAndWait(alert).orElse(cancel);
+        if (picked == save) {
+            return All.SAVE;
+        }
+        if (picked == discard) {
+            return All.DISCARD;
+        }
+        return picked == each ? All.EACH : All.CANCEL;
+    }
+
+    /** Those of {@code tabs} with changes that are not on disk. */
+    List<Tab> unsavedTabs(List<Tab> tabs) {
+        return tabs.stream().filter(this::isUnsaved).toList();
+    }
+
+    private boolean isUnsaved(Tab tab) {
+        EditorBuffer buffer = bufferOf.apply(tab);
+        return buffer != null
+                ? buffer.isDirty() || files.hasPendingSave(buffer)
+                : tab.getUserData() instanceof TabContent content && content.hasUnsavedChanges();
+    }
+
+    /** What the question calls each of {@code tabs}. */
+    List<String> titles(List<Tab> tabs) {
+        List<String> titles = new ArrayList<>();
+        for (Tab tab : tabs) {
+            EditorBuffer buffer = bufferOf.apply(tab);
+            if (buffer != null) {
+                titles.add(buffer.getTitle());
+            } else if (tab.getUserData() instanceof TabContent content) {
+                titles.add(content.title());
+            }
+        }
+        return titles;
+    }
+
+    /**
+     * Saves each of {@code tabs}; true once all are on disk. It stops at the first that cannot be saved, with that tab
+     * in front. With {@code afterSave} nothing is waited for (PERF-01, Pauta 6.2.0): false, and {@code afterSave} runs
+     * once the last write has landed.
+     */
+    boolean saveAll(List<Tab> tabs, @Nullable Runnable afterSave) {
+        if (afterSave != null) {
+            saveNext(tabs, 0, afterSave);
+            return false;
+        }
+        for (Tab tab : tabs) {
+            EditorBuffer buffer = bufferOf.apply(tab);
+            if (buffer == null || buffer.getPath() == null) {
+                editorArea.select(tab); // Save As asks where: show what for
+            }
+            boolean saved = buffer != null
+                    ? files.saveSynchronously(buffer)
+                    : tab.getUserData() instanceof TabContent content && content.saveBeforeClose(null);
+            if (!saved || isUnsaved(tab)) {
+                editorArea.select(tab);
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void saveNext(List<Tab> tabs, int index, Runnable afterSave) {
+        if (index >= tabs.size()) {
+            afterSave.run(); // asks again: a tab edited meanwhile is asked about again
+            return;
+        }
+        Tab tab = tabs.get(index);
+        Runnable next = () -> saveNext(tabs, index + 1, afterSave);
+        if (!isUnsaved(tab)) {
+            next.run();
+            return;
+        }
+        EditorBuffer buffer = bufferOf.apply(tab);
+        if (buffer == null || buffer.getPath() == null) {
+            editorArea.select(tab);
+        }
+        if (buffer != null) {
+            files.saveThen(buffer, saved -> {
+                if (saved) {
+                    next.run();
+                } else {
+                    editorArea.select(tab);
+                }
+            });
+        } else if (tab.getUserData() instanceof TabContent content
+                && content.saveBeforeClose(next)
+                && !content.hasUnsavedChanges()) {
+            next.run(); // saved at once; otherwise it runs `next` itself when it has saved
+        }
+    }
+
+    /** Lets each of {@code tabs} close without saving, as long as it stays exactly as it is now. */
+    void discardAll(List<Tab> tabs, ApprovalState approvals) {
+        for (Tab tab : tabs) {
+            EditorBuffer buffer = bufferOf.apply(tab);
+            if (buffer != null) {
+                files.invalidatePendingWrites(buffer);
+                approvals.discardedBuffers.put(buffer, token(buffer));
+            } else if (tab.getUserData() instanceof TabContent content) {
+                approvals.discardedContent.put(content, content.unsavedStateToken());
+            }
+        }
+    }
+
+    /** {@link #unsavedTabs} of this window's tabs. */
+    List<Tab> unsavedTabs() {
+        return unsavedTabs(editorArea.tabs());
     }
 
     private static BufferToken token(EditorBuffer buffer) {

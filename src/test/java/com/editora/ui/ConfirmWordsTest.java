@@ -100,6 +100,17 @@ class ConfirmWordsTest {
     }
 
     @Test
+    void severalUnsavedFilesAreListedUpToADozen() {
+        Confirm.Choice q = CloseCoordinator.unsavedAllQuestion(
+                IntStream.range(0, 15).mapToObj(i -> "f" + i + ".txt").toList());
+        assertEquals(tr("dialog.unsavedAll.header", 15), q.header());
+        assertTrue(q.message().contains("f11.txt") && !q.message().contains("f12.txt"), q.message());
+        assertTrue(q.message().endsWith(tr("dialog.unsavedAll.more", 3)), q.message());
+        assertActions(q.answers(), "dialog.saveAll", "dialog.discardAll", "dialog.unsavedAll.each");
+        assertCatalogCancel(q);
+    }
+
+    @Test
     void quittingNamesTheTerminalsItEnds() {
         Confirm.Choice plain = CloseCoordinator.quitQuestion(List.of());
         assertEquals(tr("dialog.quit.title"), plain.title());

@@ -40,6 +40,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   command that is still running after a second is followed as a log instead, as in `kubectl logs -f api | editora -`.
   A file that is really called `-` now opens with `editora ./-`.
 
+- **One question for all unsaved files.** Quitting, closing a window or closing several tabs with more than one unsaved
+  file now asks once, naming the files: *Save All*, *Discard All*, or *Ask About Each*. Quitting asks once for all
+  windows together.
 - **Agents can have the running app take their edits: `apply_changes`.** An agent that edited code can now ask Editora
   to make what runs from the project run it. A Java program under the debugger loads the edits; an app started from the
   Run pane or an IDE window that is behind its source is restarted, and the agent hears when it listens on its port
