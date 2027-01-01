@@ -135,6 +135,22 @@ class McpAccessTest {
                 "the config");
     }
 
+    /** GIT-9: only what agents make and remove is kept out of the Projects list, never the user's own repository. */
+    @Test
+    void aLinkedWorktreeIsThrowawayAndARepositoryOrASubmoduleIsNot() throws IOException {
+        Path temp = dir.resolve("tmp"); // dir itself is in the system's
+        Files.createDirectories(project.resolve(".git"));
+        assertFalse(McpAccess.throwaway(project, temp), "a repository of the user's");
+        Path other = dir.resolve("project2");
+        Files.writeString(other.resolve(".git"), "gitdir: " + project + "/.git/modules/project2\n");
+        assertFalse(McpAccess.throwaway(other, temp), "a submodule");
+        Files.writeString(other.resolve(".git"), "gitdir: " + project + "/.git/worktrees/project2\n");
+        assertTrue(McpAccess.throwaway(other, temp), "a linked worktree");
+        Path clone = Files.createDirectories(temp.resolve("clone"));
+        Files.createDirectories(clone.resolve(".git"));
+        assertTrue(McpAccess.throwaway(clone, temp), "a clone in the temporary folder");
+    }
+
     // --- edit_buffer / save_buffer ------------------------------------------------------------------
 
     @Test

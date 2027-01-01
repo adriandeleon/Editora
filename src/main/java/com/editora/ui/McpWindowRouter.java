@@ -943,8 +943,14 @@ final class McpWindowRouter implements McpBridge {
             return home.config.getConfigDir();
         }
 
+        /**
+         * {@inheritDoc} A repository is listed as Open Folder lists it, but a {@linkplain McpAccess#throwaway throwaway
+         * checkout} gets a {@linkplain com.editora.config.ProjectManager#createTemporary temporary} project, which goes
+         * with its window: agents filled the Projects list with worktrees since removed (GIT-9).
+         */
         @Override
         public @Nullable McpBridge openProject(Path repo) {
+            boolean throwaway = McpAccess.throwaway(repo);
             CompletableFuture<@Nullable MainController> opened = new CompletableFuture<>();
             Platform.runLater(() -> {
                 try {
@@ -956,9 +962,14 @@ final class McpWindowRouter implements McpBridge {
                     String name = repo.getFileName() == null
                             ? repo.toString()
                             : repo.getFileName().toString();
-                    Project project = home.projects.createOrGet(name, repo); // what Open Folder makes of it
+                    Project project = throwaway
+                            ? home.projects.createTemporary(name, repo)
+                            : home.projects.createOrGet(name, repo); // what Open Folder makes of it
                     wm.openProjectWindow(project, window -> {
                         if (window == null) {
+                            if (home.projects.isTemporary(project.id())) {
+                                home.projects.delete(project.id()); // no window's close will
+                            }
                             opened.completeExceptionally(
                                     new IllegalStateException("Could not open a window for " + repo + "."));
                         } else {

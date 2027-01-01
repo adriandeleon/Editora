@@ -29,6 +29,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Agents no longer fill your Projects list with worktrees.** When an agent opened a file through Editora's MCP server,
+  its repository was added to the list for good, also a linked Git worktree or a clone in the temporary folder that the
+  agent removed afterwards. Those now open in a window of their own without being listed, and go when it closes. Your
+  own repositories are listed as before.
 - **Stop ends a remote program debugged with GDB.** With a program under `gdbserver`, Stop could leave both the program
   and the server running: always when the program was running rather than paused, and now and then at a breakpoint on a
   busy machine. Editora now pauses the program first and lets GDB end it before closing GDB. A program that `gdbserver`
