@@ -357,6 +357,20 @@ open buffers are edited in-memory (undoable) and closed files are rewritten on
 disk, preserving their line endings. The search re-runs afterward to refresh the
 panel.
 
+Once you type a replacement, each row shows what it will do: the match struck
+through, then its new text, with `$1` and the other groups of a regex filled in.
+To keep a match as it is, select its row and press Delete, or choose **Leave Out
+of Replace** (`searchResults.leaveOut`) in its menu; on a file's heading it
+leaves out the whole file. The row fades, the summary counts what is left out,
+and the same key takes it back in. If a file changed since the search so that a
+match you left out has moved, nothing in that file is replaced and the status
+line names it. A new search starts with everything included.
+
+**Find in Files: Next Match** (`searchResults.next`) and **Previous Match**
+(`searchResults.previous`) step through the results from the editor, file after
+file, without going back to the window: `M-g C-n` and `M-g C-p` in the Emacs
+keymap, `F4` and `Shift+F4` in the VS Code and Sublime Text keymaps.
+
 There's also a lightweight **Find in Files popup** (`search.inFilesPopup`) if you
 prefer a quick, keyboard-first search without opening the tool window.
 

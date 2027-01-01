@@ -215,7 +215,8 @@ class RowMenusFxTest {
                     String includeGlobs,
                     String excludeGlobs,
                     String replacement,
-                    List<Path> files) {}
+                    List<Path> files,
+                    java.util.Map<Path, List<LineMatch>> leftOut) {}
 
             @Override
             public void recordSearch(String query) {}

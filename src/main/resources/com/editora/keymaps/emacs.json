@@ -63,6 +63,8 @@
   "C-s": "find.show",
   "C-r": "find.showBackward",
   "C-S-f": "search.inFiles",
+  "M-g C-n": "searchResults.next",
+  "M-g C-p": "searchResults.previous",
   "M-S-5": "edit.queryReplace",
   "M-S-4": "spell.correctWord",
   "C-M-S-5": "edit.queryReplaceRegexp",

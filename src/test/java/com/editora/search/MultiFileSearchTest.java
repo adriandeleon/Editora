@@ -273,4 +273,40 @@ class MultiFileSearchTest {
                 MultiFileSearch.replaceAll("a, b\n", q(", "), ",\\n").text(),
                 "literal");
     }
+
+    @Test
+    void aMatchLeftOutStaysAndTheOthersAreReplaced() {
+        SearchQuery q = new SearchQuery("(f)oo", true, true, false);
+        String text = "foo foo\r\nx foo\n";
+        List<LineMatch> all = MultiFileSearch.matchesInText(text, q);
+        assertEquals(
+                "foo of\r\nx of\n",
+                MultiFileSearch.replaceAllBut(text, q, "o$1", true, List.of(all.get(0)))
+                        .text());
+        assertEquals(
+                new MultiFileSearch.ReplaceResult("of of\r\nx foo\n", 2),
+                MultiFileSearch.replaceAllBut(text, q, "o$1", true, List.of(all.get(2))));
+    }
+
+    @Test
+    void nothingIsReplacedWhenAMatchLeftOutHasMoved() {
+        SearchQuery q = new SearchQuery("foo", true, false, false);
+        List<LineMatch> second =
+                List.of(MultiFileSearch.matchesInText("foo\nfoo!\n", q).get(1));
+        for (String changed : List.of("foo\nnew\nfoo!\n", "foo\n", "foo\nfoo?\n")) {
+            assertEquals(
+                    new MultiFileSearch.ReplaceResult(changed, MultiFileSearch.MOVED),
+                    MultiFileSearch.replaceAllBut(changed, q, "bar", true, second));
+        }
+    }
+
+    @Test
+    void replacementsAreWhatReplaceAllPutsThere() {
+        SearchQuery q = new SearchQuery("(\\w+)=(\\w+)", true, true, false);
+        List<LineMatch> all = MultiFileSearch.matchesInText("a=b c=d", q);
+        var shown = MultiFileSearch.replacements(all, q, "$2=$1");
+        assertEquals("b=a", shown.get(all.get(0)));
+        assertEquals("d=c", shown.get(all.get(1)));
+        assertTrue(MultiFileSearch.replacements(all, q, "$9").isEmpty(), "a bad group shows nothing");
+    }
 }
