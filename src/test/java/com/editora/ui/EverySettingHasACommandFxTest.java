@@ -288,7 +288,7 @@ class EverySettingHasACommandFxTest {
             public void handle(long now) {
                 for (Window w : List.copyOf(Window.getWindows())) {
                     if (w.isShowing() && w.getScene() != null && w.getScene().getRoot() instanceof DialogPane) {
-                        w.hide();
+                        FxDialogs.afterThisFrame(w::hide);
                     }
                 }
             }

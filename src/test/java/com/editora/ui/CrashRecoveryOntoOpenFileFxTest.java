@@ -229,9 +229,9 @@ class CrashRecoveryOntoOpenFileFxTest {
                             .filter(type -> button.equals(type.getText()))
                             .findFirst()
                             .ifPresent(type -> {
-                                pressed.countDown();
                                 stop();
-                                ((Button) pane.lookupButton(type)).fire();
+                                FxDialogs.afterThisFrame(((Button) pane.lookupButton(type))::fire);
+                                pressed.countDown();
                             });
                 }
             }

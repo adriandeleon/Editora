@@ -319,9 +319,11 @@ class ExternalChangeKeepsEditsFxTest {
                             .filter(Button::isDefaultButton)
                             .findFirst()
                             .ifPresent(button -> pressed.defaultButton().set(button.getText()));
-                    Event.fireEvent(focus, key(KeyEvent.KEY_PRESSED));
-                    Event.fireEvent(focus, key(KeyEvent.KEY_RELEASED));
-                    pressed.done().countDown();
+                    FxDialogs.afterThisFrame(() -> {
+                        Event.fireEvent(focus, key(KeyEvent.KEY_PRESSED));
+                        Event.fireEvent(focus, key(KeyEvent.KEY_RELEASED));
+                        pressed.done().countDown();
+                    });
                     return;
                 }
             }
