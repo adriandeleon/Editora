@@ -85,8 +85,8 @@ import static com.editora.i18n.Messages.tr;
  * <p>Undo goes through the chat's put-back ({@link AgentSession#putBack}): an open IDE buffer as one undoable edit, a
  * closed file with a Local History copy first, and only while the file is still as shown. It is offered back in the
  * echo area (CONF-01). Keys in the list: K keeps, U undoes, Alt+↓ / Alt+↑ go to the next / previous hunk, Alt+Shift+↓ /
- * Alt+Shift+↑ to the next / previous file, F lists the files to go to one ({@link #goToFile}), Enter opens the line in
- * the IDE.
+ * Alt+Shift+↑ to the next / previous file, F lists the files to go to one ({@link #goToFile}), ← folds the file's
+ * hunks under its head and → shows them again ({@link #setCollapsed}), Enter opens the line in the IDE.
  *
  * <p>The pane works only while it shows ({@link AdePanes}): hidden, it is attached to no transcript and reads nothing.
  * Shown, it reads again a moment after the chat's turn or tool calls change something, off the FX thread, and drops a
@@ -250,6 +250,11 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     static final String FILE_HISTORY = "ade.diff.fileHistory";
 
     static final String NEXT_FILE = "ade.diff.nextFile";
+    /** Folds the selected file's hunks under its head, or shows them again (← and → in the list). */
+    static final String TOGGLE_FILE = "ade.diff.toggleFile";
+
+    static final String COLLAPSE_ALL = "ade.diff.collapseAll";
+    static final String EXPAND_ALL = "ade.diff.expandAll";
     static final String PREVIOUS_FILE = "ade.diff.previousFile";
 
     /** The row buttons' tooltips, by their text key, shared by every row (FX thread). */
@@ -344,8 +349,15 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     /** A hunk of {@code file}; {@code git} for the Git scopes; {@code kept}: folded as kept. */
     record HunkRow(Path file, AdeHunks.Hunk hunk, boolean git, boolean kept) implements Row {}
 
-    /** A line of text: why there is nothing, or how much was left out. */
-    record NoteRow(String text) implements Row {}
+    /**
+     * A line of text: why there is nothing, or how much was left out; {@code file}: the file it is said of (it folds
+     * with the file's hunks), null for the list's own.
+     */
+    record NoteRow(String text, @Nullable Path file) implements Row {
+        NoteRow(String text) {
+            this(text, null);
+        }
+    }
 
     /**
      * A file's size and time on disk as a reading found them; {@code settled}: changed long enough before that
@@ -422,6 +434,19 @@ final class AdeDiffPane implements AdePane, TranscriptView {
 
     private final Label summary = new Label();
     private final ListView<Row> list = new ListView<>();
+    /**
+     * Every row of the reading, the hunks of folded files included: what Keep, Undo, the marks and the summary act on.
+     * The list shows {@link #shown}, these less the folded files' hunks and notes.
+     */
+    private final javafx.collections.ObservableList<Row> all = javafx.collections.FXCollections.observableArrayList();
+
+    private final javafx.collections.transformation.FilteredList<Row> shown =
+            new javafx.collections.transformation.FilteredList<>(all);
+    /** The files whose hunks are folded under their head, for the chat shown (cleared for another chat). */
+    private final Set<Path> collapsed = new HashSet<>();
+    /** Collapse All, or Expand All once every file is folded; shown with Go to File. */
+    private final Button foldAll = new Button();
+
     private final Label placeholder = new Label();
     private final PauseTransition settle = new PauseTransition(SETTLE);
     /**
@@ -564,11 +589,22 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         reviewBar = UiZoom.spacing(new HBox(spinner, reviewStatus, stopReview), 6);
         reviewBar.setAlignment(Pos.CENTER_LEFT);
         reviewBar.getStyleClass().add("ade-diff-ai-review-bar");
+        foldAll.getStyleClass().addAll("flat", "ade-diff-fold-all");
+        foldAll.setMinWidth(Button.USE_PREF_SIZE);
+        foldAll.setFocusTraversable(false); // the row menu and the palette reach it
+        foldAll.setOnAction(e -> {
+            if (allCollapsed()) {
+                expandAll();
+            } else {
+                collapseAll();
+            }
+        });
+        showFoldAll();
         Region gap = new Region();
         HBox.setHgrow(gap, Priority.ALWAYS);
         HBox.setHgrow(summary, Priority.ALWAYS);
         // The switch has the top row to itself: at the default pane width it and Send did not fit on one (M6 S4)
-        tools = UiZoom.spacing(new HBox(turnBox, summary, gap, filesButton, reviewButton, send, refresh), 6);
+        tools = UiZoom.spacing(new HBox(turnBox, summary, gap, foldAll, filesButton, reviewButton, send, refresh), 6);
         commitLine.getStyleClass().add("ade-diff-commit");
         commitLine.setMinWidth(0); // on a row of its own: beside the count and buttons neither could be read (C10)
         commitLine.setVisible(false);
@@ -598,6 +634,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         summary.setWrapText(true);
         placeholder.getStyleClass().add("ade-placeholder");
         placeholder.setWrapText(true);
+        list.setItems(shown);
         list.setPlaceholder(placeholder);
         list.getStyleClass().add("ade-diff-list");
         list.setAccessibleText(tr("ade.diff.list"));
@@ -618,6 +655,9 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         rows.add(RowMenus.row(SEND_COMMENTS, Icons.send(), this::sendComments));
         rows.add(RowMenus.row(GO_TO_FILE, Icons.outline(), this::goToFile));
         rows.add(RowMenus.row(FILE_HISTORY, Icons.history(), this::historyOfSelected));
+        rows.add(RowMenus.row(TOGGLE_FILE, Icons.collapse(), this::toggleSelectedFile));
+        rows.add(RowMenus.row(COLLAPSE_ALL, Icons.collapseAll(), this::collapseAll));
+        rows.add(RowMenus.row(EXPAND_ALL, Icons.expand(), this::expandAll));
         rows.add(RowMenus.row(OPEN_IN_IDE, Icons.openInTab(), this::openSelected));
         RowMenus.install(
                 list,
@@ -695,6 +735,9 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         registry.register(Command.of(PREVIOUS_FILE, () -> on(shown, p -> p.moveFile(-1))));
         registry.register(Command.of(GO_TO_FILE, () -> on(shown, AdeDiffPane::goToFile)));
         registry.register(Command.of(FILE_HISTORY, () -> on(shown, AdeDiffPane::historyOfSelected)));
+        registry.register(Command.of(TOGGLE_FILE, () -> on(shown, AdeDiffPane::toggleSelectedFile)));
+        registry.register(Command.of(COLLAPSE_ALL, () -> on(shown, AdeDiffPane::collapseAll)));
+        registry.register(Command.of(EXPAND_ALL, () -> on(shown, AdeDiffPane::expandAll)));
         registry.register(Command.of(OPEN_IN_IDE, () -> on(shown, AdeDiffPane::openSelected)));
         registry.register(Command.of(REFRESH, () -> on(shown, AdeDiffPane::load)));
         registry.register(Command.of(MARK_REVIEWED, () -> on(shown, AdeDiffPane::toggleReviewed)));
@@ -767,7 +810,9 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             threadsByFile = Map.of();
             // The chat left behind's rows go at once: until the new chat's reading lands, K and U on one of them
             // would act through the new chat's session (ADE review 2026-12-10, W3).
-            list.getItems().clear();
+            all.clear();
+            collapsed.clear(); // the folds were of the chat left behind's files
+            refilter();
             summary.setText("");
             summary.setVisible(false);
             summary.setManaged(false);
@@ -1057,11 +1102,11 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     }
 
     /**
-     * {@link #rowsView}'s one wrapper, kept: an unmodifiable view listens to the list weakly, so a view made per call
+     * {@link #rowsView}'s one wrapper, over every row (a folded file's hunks too), kept: an unmodifiable view listens to the list weakly, so a view made per call
      * and dropped took its listeners with it at the next collection (review mode's file list stopped following).
      */
     private final javafx.collections.ObservableList<Row> rowsView =
-            javafx.collections.FXCollections.unmodifiableObservableList(list.getItems());
+            javafx.collections.FXCollections.unmodifiableObservableList(all);
 
     /** How many review comments wait to be sent for the chat shown: review mode's Send button (P8). */
     javafx.beans.property.ReadOnlyIntegerProperty waiting() {
@@ -1096,7 +1141,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         Map<String, String> added = new LinkedHashMap<>();
         Set<Path> files = new HashSet<>();
         List<Row> rows = new ArrayList<>();
-        for (Row r : list.getItems()) {
+        for (Row r : all) {
             if (r instanceof FileRow f && !f.reviewed()) {
                 added.put(f.key(), f.fingerprint());
                 files.add(f.file());
@@ -1119,7 +1164,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 return now.withReviewedFiles(next);
             });
         }
-        list.getItems().setAll(rows);
+        all.setAll(rows);
         summary.setText(summaryOf(rows));
         host.echo().say(tr("ade.review.markedAll", added.size()));
         load();
@@ -1718,7 +1763,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             Path file = tree.resolve(f.path());
             rows.add(new FileRow(file, f.path(), f.added(), f.removed(), statusWord(f), "", "", false));
             if (f.binary() || f.truncated()) {
-                rows.add(new NoteRow(tr(f.binary() ? "ade.diff.binary" : "ade.diff.tooLong")));
+                rows.add(new NoteRow(tr(f.binary() ? "ade.diff.binary" : "ade.diff.tooLong"), file));
                 continue;
             }
             for (AdeHunks.Hunk h : AdeHunks.hunks(f)) {
@@ -1777,7 +1822,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 continue;
             }
             if (f.binary() || f.truncated()) {
-                rows.add(new NoteRow(tr(f.binary() ? "ade.diff.binary" : "ade.diff.tooLong")));
+                rows.add(new NoteRow(tr(f.binary() ? "ade.diff.binary" : "ade.diff.tooLong"), file));
                 continue;
             }
             List<AdeHunks.Hunk> found = AdeHunks.hunks(f);
@@ -1792,7 +1837,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             if (found.size() < f.hunks().size()) {
                 // A hunk at a file end with no line end is left out (which side lacks it is not kept): say so, rather
                 // than a file row whose counts sit over nothing (round-2 review D3).
-                rows.add(new NoteRow(tr("ade.diff.noLineEnd")));
+                rows.add(new NoteRow(tr("ade.diff.noLineEnd"), file));
             }
         }
         if (result.truncated() || left > 0) {
@@ -1863,7 +1908,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         historied = s == null ? Set.of() : s.rewinds().files();
         Row selected = list.getSelectionModel().getSelectedItem();
         int at = list.getSelectionModel().getSelectedIndex();
-        list.getItems().setAll(rows);
+        all.setAll(rows);
         placeholder.setText(empty);
         summary.setText(head);
         summary.setVisible(!head.isEmpty());
@@ -1879,22 +1924,21 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             wantedFile = null;
             int hunk = line > 0 ? hunkAt(rows, wanted, line) : -1;
             if (hunk >= 0) {
-                list.getSelectionModel().select(hunk);
-                list.scrollTo(hunk);
+                setCollapsed(wanted, false); // a line asked for is shown, its file unfolded
+                select(rows.get(hunk));
                 return;
             }
-            for (int i = 0; i < rows.size(); i++) {
-                if (rows.get(i) instanceof FileRow f && f.file().equals(wanted)) {
-                    list.getSelectionModel().select(i);
-                    list.scrollTo(i);
+            for (Row r : rows) {
+                if (r instanceof FileRow f && f.file().equals(wanted)) {
+                    select(f);
                     return;
                 }
             }
         }
         // The same hunk stays selected after a reading; else the row where the selection was.
-        int again = selected == null ? -1 : rows.indexOf(selected);
-        if (again < 0 && at >= 0) {
-            again = Math.min(at, rows.size() - 1);
+        int again = selected == null ? -1 : shown.indexOf(selected);
+        if (again < 0 && at >= 0 && !shown.isEmpty()) {
+            again = Math.min(at, shown.size() - 1);
         }
         if (again >= 0) {
             list.getSelectionModel().select(again);
@@ -1969,6 +2013,10 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             goToFile();
         } else if (plain && e.getCode() == KeyCode.H) {
             historyOfSelected();
+        } else if (!e.isShiftDown() && plain && e.getCode() == KeyCode.LEFT && foldKey(true)) {
+            // folded (a hunk's ← folds its file)
+        } else if (!e.isShiftDown() && plain && e.getCode() == KeyCode.RIGHT && foldKey(false)) {
+            // shown again
         } else if (e.isAltDown() && e.isShiftDown() && e.getCode() == KeyCode.DOWN) {
             moveFile(1);
         } else if (e.isAltDown() && e.isShiftDown() && e.getCode() == KeyCode.UP) {
@@ -1983,6 +2031,20 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             return;
         }
         e.consume();
+    }
+
+    /**
+     * ← ({@code fold}) or →: the selected row's file folded or shown again; false, and the key left to the list, when
+     * there is no file or nothing would change.
+     */
+    private boolean foldKey(boolean fold) {
+        Row row = list.getSelectionModel().getSelectedItem();
+        Path file = row == null ? null : fileOf(List.of(row), 0);
+        if (file == null || collapsed.contains(file) == fold) {
+            return false;
+        }
+        setCollapsed(file, fold);
+        return true;
     }
 
     /** Moves the selection to the next ({@code 1}) or previous ({@code -1}) hunk, wrapping at the ends. */
@@ -2064,6 +2126,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
                 FileRow::name,
                 f -> {
                     if (f != null) {
+                        setCollapsed(f.file(), false); // the file gone to is shown whole
                         selectFile(f.file());
                         list.requestFocus();
                     }
@@ -2095,12 +2158,12 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         picker.show(root.getScene() == null ? null : root.getScene().getWindow());
     }
 
-    /** The file of row {@code at}: a file row's own, or a hunk's; null for a note. Pure. */
+    /** The file of row {@code at}: a file row's own, a hunk's or a file's note's; null for the list's own note. Pure. */
     static @Nullable Path fileOf(List<Row> rows, int at) {
         return switch (rows.get(at)) {
             case FileRow f -> f.file();
             case HunkRow h -> h.file();
-            case NoteRow n -> null;
+            case NoteRow n -> n.file();
         };
     }
 
@@ -2136,6 +2199,129 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             files += r instanceof FileRow ? 1 : 0;
         }
         AdeFolderPane.shown(filesButton, !wide && files > 1);
+        showFoldAll();
+    }
+
+    // --- folding a file's hunks ------------------------------------------------------------------------------------
+
+    /** Whether {@code file}'s hunks are folded under its head. */
+    boolean isCollapsed(Path file) {
+        return collapsed.contains(file);
+    }
+
+    /**
+     * Folds {@code file}'s hunks and notes under its head ({@code fold}), or shows them again; the selection stays on
+     * the file's head when it was on one of its hunks. Kept for the chat shown across readings; a fold only of the view.
+     */
+    void setCollapsed(Path file, boolean fold) {
+        if (fold ? !collapsed.add(file) : !collapsed.remove(file)) {
+            return;
+        }
+        Row was = list.getSelectionModel().getSelectedItem();
+        refilter();
+        boolean inFile = was instanceof HunkRow h && h.file().equals(file)
+                || was instanceof NoteRow n && file.equals(n.file())
+                || was instanceof FileRow f && f.file().equals(file);
+        if (inFile) {
+            for (Row r : shown) {
+                if (r instanceof FileRow f && f.file().equals(file)) {
+                    list.getSelectionModel().select(r);
+                    break;
+                }
+            }
+        } else if (was != null && shown.contains(was)) {
+            list.getSelectionModel().select(was);
+        }
+        list.refresh(); // the head's chevron turns
+        showFoldAll();
+    }
+
+    /** ← / → on the selected row's file, or the menu's Collapse / Expand File: its hunks folded or shown again. */
+    void toggleSelectedFile() {
+        Row row = list.getSelectionModel().getSelectedItem();
+        Path file = row == null ? null : fileOf(List.of(row), 0);
+        if (file == null) {
+            host.echo().say(tr("ade.diff.noFile"));
+            return;
+        }
+        setCollapsed(file, !collapsed.contains(file));
+    }
+
+    /** Folds every file's hunks: the list is then its files, one a row. */
+    void collapseAll() {
+        Row was = list.getSelectionModel().getSelectedItem();
+        Path keep = was == null ? null : fileOf(List.of(was), 0);
+        for (Row r : all) {
+            if (r instanceof FileRow f) {
+                collapsed.add(f.file());
+            }
+        }
+        refilter();
+        if (keep != null) {
+            selectFile(keep);
+        }
+        list.refresh();
+        showFoldAll();
+    }
+
+    /** Shows every file's hunks again. */
+    void expandAll() {
+        Row was = list.getSelectionModel().getSelectedItem();
+        collapsed.clear();
+        refilter();
+        if (was != null) {
+            list.getSelectionModel().select(was);
+        }
+        list.refresh();
+        showFoldAll();
+    }
+
+    /** Whether every file listed is folded (Collapse All's button then expands). */
+    private boolean allCollapsed() {
+        boolean any = false;
+        for (Row r : all) {
+            if (r instanceof FileRow f) {
+                any = true;
+                if (!collapsed.contains(f.file())) {
+                    return false;
+                }
+            }
+        }
+        return any;
+    }
+
+    /** The list shows {@link #all} less the folded files' hunks and notes: asked again after the folds change. */
+    private void refilter() {
+        Set<Path> folded = Set.copyOf(collapsed);
+        shown.setPredicate(folded.isEmpty() ? null : r -> !hidden(r, folded));
+    }
+
+    /** Whether {@code row} is folded away under its file's head, {@code folded} the files folded. Pure. */
+    static boolean hidden(Row row, Set<Path> folded) {
+        return switch (row) {
+            case FileRow f -> false;
+            case HunkRow h -> folded.contains(h.file());
+            case NoteRow n -> n.file() != null && folded.contains(n.file());
+        };
+    }
+
+    /** Collapse All's button: shown with Go to File, its glyph and name saying which it does. */
+    private void showFoldAll() {
+        boolean expand = allCollapsed();
+        foldAll.setGraphic(expand ? Icons.expand() : Icons.collapseAll());
+        String name = tr("command." + (expand ? EXPAND_ALL : COLLAPSE_ALL));
+        Icons.name(foldAll, name);
+        ControlNames.tip(foldAll, name);
+        AdeFolderPane.shown(foldAll, filesButton.isManaged());
+    }
+
+    /** Selects {@code row} and scrolls it into view. */
+    private void select(Row row) {
+        list.getSelectionModel().select(row);
+        int i = list.getSelectionModel().getSelectedIndex();
+        if (i >= 0) {
+            list.scrollTo(i);
+        }
     }
 
     /** K: keeps the selected hunk (a kept branch hunk is unfolded again), or, on a file row, the file's hunks (W23). */
@@ -2159,11 +2345,13 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             if (!kept.remove(key)) {
                 kept.add(key);
             }
-            int at = list.getItems().indexOf(row);
+            int at = all.indexOf(row);
             if (at >= 0) {
-                list.getItems().set(at, new HunkRow(row.file(), row.hunk(), true, !row.kept()));
-                list.getSelectionModel().select(at);
-                summary.setText(summaryOf(list.getItems()));
+                HunkRow now = new HunkRow(row.file(), row.hunk(), true, !row.kept());
+                all.set(at, now);
+                // By row: its place among every row is not its place in the list while a file above it is folded.
+                list.getSelectionModel().select(now);
+                summary.setText(summaryOf(all));
             }
             return;
         }
@@ -2246,7 +2434,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
     /** The hunks listed for {@code file}, in the list's order. */
     private List<HunkRow> hunksOf(Path file) {
         List<HunkRow> out = new ArrayList<>();
-        for (Row r : list.getItems()) {
+        for (Row r : all) {
             if (r instanceof HunkRow h && h.file().equals(file)) {
                 out.add(h);
             }
@@ -2271,7 +2459,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             return;
         }
         int files = 0;
-        for (Row r : List.copyOf(list.getItems())) {
+        for (Row r : List.copyOf(all)) {
             if (r instanceof FileRow f && !f.reviewed() && keepFileQuietly(f, false)) {
                 files++;
             }
@@ -2293,20 +2481,20 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         }
         if (hunks.getFirst().git()) {
             Set<String> kept = keptBranch.computeIfAbsent(chatKey(c), id -> new HashSet<>());
-            boolean all = toggle && hunks.stream().allMatch(HunkRow::kept);
+            boolean allKept = toggle && hunks.stream().allMatch(HunkRow::kept);
             for (HunkRow h : hunks) {
                 String key = key(h.file(), h.hunk());
-                if (all) {
+                if (allKept) {
                     kept.remove(key);
                 } else {
                     kept.add(key);
                 }
-                int at = list.getItems().indexOf(h);
+                int at = all.indexOf(h);
                 if (at >= 0) {
-                    list.getItems().set(at, new HunkRow(h.file(), h.hunk(), true, !all));
+                    all.set(at, new HunkRow(h.file(), h.hunk(), true, !allKept));
                 }
             }
-            summary.setText(summaryOf(list.getItems()));
+            summary.setText(summaryOf(all));
             return true;
         }
         AgentSession session = c.session();
@@ -2413,7 +2601,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             return f;
         }
         if (row instanceof HunkRow h) {
-            for (Row r : list.getItems()) {
+            for (Row r : all) {
                 if (r instanceof FileRow f && f.file().equals(h.file())) {
                     return f;
                 }
@@ -2445,9 +2633,9 @@ final class AdeDiffPane implements AdePane, TranscriptView {
         }
         writeMark(c, f.key(), mark ? f.fingerprint() : null);
         host.echo().say(tr(mark ? "ade.diff.markedReviewed" : "ade.diff.unmarkedReviewed", f.name()));
-        int at = list.getItems().indexOf(f);
+        int at = all.indexOf(f);
         // Redrawn at once (the same file, its hunks folded or back), then read again.
-        List<Row> rows = new ArrayList<>(list.getItems());
+        List<Row> rows = new ArrayList<>(all);
         if (at >= 0) {
             FileRow now =
                     new FileRow(f.file(), f.name(), f.added(), f.removed(), f.detail(), f.key(), f.fingerprint(), mark);
@@ -2455,7 +2643,7 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             if (mark) {
                 rows.removeIf(r -> r instanceof HunkRow h && h.file().equals(f.file()));
             }
-            list.getItems().setAll(rows);
+            all.setAll(rows);
             list.getSelectionModel().select(now);
             summary.setText(summaryOf(rows));
         }
@@ -2830,7 +3018,8 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             switch (row) {
                 case FileRow f -> {
                     setGraphic(fileHead(f));
-                    setAccessibleText(spoken(f));
+                    setAccessibleText(
+                            collapsed.contains(f.file()) ? spoken(f) + " " + tr("ade.diff.fileFolded") : spoken(f));
                 }
                 case HunkRow h -> {
                     setGraphic(hunk(h));
@@ -2855,6 +3044,25 @@ final class AdeDiffPane implements AdePane, TranscriptView {
             name.setTextOverrun(javafx.scene.control.OverrunStyle.LEADING_ELLIPSIS);
             ControlNames.tip(name, f.file().toString());
             FileHead head = new FileHead(name);
+            if (!f.reviewed()) {
+                // The fold (← and → in the list): a reviewed file's hunks are folded away already.
+                boolean folded = collapsed.contains(f.file());
+                Button fold = new Button();
+                Node chevron = Icons.chevronRight();
+                chevron.setRotate(folded ? 0 : 90);
+                fold.setGraphic(chevron);
+                fold.getStyleClass().addAll("flat", "small", "ade-diff-fold");
+                fold.setMinWidth(Button.USE_PREF_SIZE); // a long path is cut, not the arrow
+                fold.setFocusTraversable(false);
+                String what = tr(folded ? "ade.diff.expandFile" : "ade.diff.collapseFile");
+                Icons.name(fold, what);
+                ControlNames.tip(fold, tr(folded ? "ade.diff.expandFile.tip" : "ade.diff.collapseFile.tip"));
+                fold.setOnAction(e -> {
+                    list.getSelectionModel().select(f);
+                    setCollapsed(f.file(), !folded);
+                });
+                head.words.getChildren().addFirst(fold);
+            }
             for (Node count : AgentDiffView.counts(f.added(), f.removed())) {
                 ((Label) count).setMinWidth(Label.USE_PREF_SIZE);
                 head.words.getChildren().add(count);
@@ -3239,8 +3447,9 @@ final class AdeDiffPane implements AdePane, TranscriptView {
 
     // --- for tests ----------------------------------------------------------------------------------------------
 
+    /** Every row, a folded file's hunks too. */
     List<Row> rows() {
-        return List.copyOf(list.getItems());
+        return List.copyOf(all);
     }
 
     ListView<Row> list() {
@@ -3255,6 +3464,11 @@ final class AdeDiffPane implements AdePane, TranscriptView {
 
     ReviewScopeBar scopeBar() {
         return bar;
+    }
+
+    /** Collapse All's button (Expand All once every file is folded). */
+    Button foldAllButton() {
+        return foldAll;
     }
 
     /** Go to File's button. */

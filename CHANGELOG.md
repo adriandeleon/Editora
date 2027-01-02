@@ -51,6 +51,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Settings sync can carry your keyboard macros.** **Settings → Sync → Macros** keeps the macros you named the same on
   every computer. It is off until you turn it on, because a macro holds the text typed while it was recorded; the unnamed
   last recording is never synced.
+- **Collapse files in the ADE's Diff pane.** The arrow before each file's name, or `←` and `→` in the list, hides and
+  shows that file's hunks, and **Collapse All** leaves one row a file. Collapsed changes still count, and **Keep** on a
+  collapsed file keeps them all.
 - **The ADE's Run pane says when a running app is behind its source, and restarts it.** An app's row now says how many
   source files changed since it started (*3 files changed since it started*; the tooltip names the latest), for every
   language. **Restart** stops an app started from the Run pane or by an IDE window, waits until it has ended, and starts
