@@ -188,6 +188,25 @@ class AotTrainerOptionsTest {
     }
 
     /**
+     * macOS's launchers must OPEN Glass's mac package, not just export it: {@code MacApplication}, whose
+     * {@code getAppleMenu} {@code ui/MacAppMenu} calls, is package-private. With {@code --add-exports} the call
+     * was refused and the installed app's menu had no About and no Settings.
+     */
+    @Test
+    void theMacLaunchersOpenTheGlassPackageTheApplicationMenuIsIn() throws IOException {
+        String expected = "--add-opens=javafx.graphics/com.sun.glass.ui.mac=com.editora";
+        String pom = stripXmlComments(Files.readString(REPO.resolve("pom.xml"), StandardCharsets.UTF_8));
+        assertTrue(
+                allValues(pom, "glass.mac.option").contains(expected),
+                "the os-mac profile's glass.mac.option: " + allValues(pom, "glass.mac.option"));
+        String trainer =
+                stripJavaComments(Files.readString(REPO.resolve("scripts/aot_build.java"), StandardCharsets.UTF_8));
+        assertTrue(
+                trainer.contains("\"" + expected + "\""),
+                "scripts/aot_build.java must train the macOS cache with " + expected);
+    }
+
+    /**
      * The training launch must take the startup path a real launch takes: read a settings file, restore a
      * session, load and highlight a file.
      *

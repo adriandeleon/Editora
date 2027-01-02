@@ -69,6 +69,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **About and Settings are in the macOS application menu.** The menu named after the app only had the items macOS puts
+  there, Hide and Quit, so About and Settings could be reached only from the Help and View menus.
 - **Your own CodeLLDB remote configuration no longer gives up on a good connection.** An `lldb` configuration in
   `launch.json` that connects with `gdb-remote` or `process connect` in its `processCreateCommands` could fail at once
   with "Process is not valid" on a busy machine, as **Attach to Remote Program…** once did. The connection now waits

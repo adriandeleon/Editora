@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.lang.reflect.Method;
 import java.util.List;
 import java.util.function.Supplier;
 import java.util.logging.Level;
@@ -23,8 +24,9 @@ import org.jspecify.annotations.Nullable;
  * menu, is caught in {@code com.editora.MacOpenFiles} (WIN-13).
  *
  * <p>{@code MacApplication} is in {@code com.sun.glass.ui.mac}, which exists only in macOS's JavaFX, so it is
- * reached by reflection, and only where that package is exported to Editora: the macOS launchers pass
- * {@code --add-exports javafx.graphics/com.sun.glass.ui.mac=com.editora} (the pom's {@code glass.mac.option}).
+ * reached by reflection. The class itself is package-private, so its public method can only be called where the
+ * package is open to Editora, not just exported: the macOS launchers pass
+ * {@code --add-opens javafx.graphics/com.sun.glass.ui.mac=com.editora} (the pom's {@code glass.mac.option}).
  * Without it the menu stays JavaFX's, and both commands are still in the Help and View menus and the palette.
  *
  * <p>Each item runs the focused window's own command ({@link WindowManager#runFromApplicationMenu}):
@@ -81,9 +83,9 @@ public final class MacAppMenu {
         }
         Module ours = MacAppMenu.class.getModule();
         Module javafx = Platform.class.getModule();
-        if (!javafx.isExported("com.sun.glass.ui", ours) || !javafx.isExported("com.sun.glass.ui.mac", ours)) {
-            LOG.warning("No application menu items: com.sun.glass.ui.mac is not exported to Editora");
-            return "none (com.sun.glass.ui.mac not exported)";
+        if (!javafx.isExported("com.sun.glass.ui", ours) || !javafx.isOpen("com.sun.glass.ui.mac", ours)) {
+            LOG.warning("No application menu items: com.sun.glass.ui.mac is not open to Editora");
+            return "none (com.sun.glass.ui.mac not open)";
         }
         List<Item> items = items(windows);
         Item about = items.get(0);
@@ -126,7 +128,7 @@ public final class MacAppMenu {
             if (glass == null) {
                 return "none (no glass application)";
             }
-            Object found = glass.getClass().getMethod("getAppleMenu").invoke(glass);
+            Object found = appleMenu(glass);
             if (!(found instanceof Menu menu)) {
                 return "none (no application menu)";
             }
@@ -137,6 +139,16 @@ public final class MacAppMenu {
             menu.insert(MenuItem.Separator, 3);
             settingsItem = item;
             return "about, settings";
+        }
+
+        /**
+         * What the Glass application's {@code getAppleMenu} returns. {@code MacApplication} is package-private,
+         * so calling its public method is refused until the method is made accessible.
+         */
+        static @Nullable Object appleMenu(Object glass) throws ReflectiveOperationException {
+            Method getAppleMenu = glass.getClass().getMethod("getAppleMenu");
+            getAppleMenu.setAccessible(true);
+            return getAppleMenu.invoke(glass);
         }
 
         static void retitle(Object item, String title) {

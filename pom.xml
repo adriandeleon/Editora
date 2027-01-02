@@ -48,9 +48,9 @@
              windows=d3d,es2,sw (keep Direct3D), linux=es2,sw. This generic default applies to profile-less
              builds (e.g. plain `mvn test`, which doesn't render anyway). -->
         <prism.pipeline>es2,sw</prism.pipeline>
-        <!-- A harmless option off macOS; the os-mac profile exports Glass's mac package in its place, so
+        <!-- A harmless option off macOS; the os-mac profile opens Glass's mac package in its place, so
              ui/MacAppMenu can put About and Settings in the application menu (ABOUT-01, WIN-15). Only macOS's
-             JavaFX has that package: exported elsewhere, the JVM would warn on every launch. -->
+             JavaFX has that package: opened elsewhere, the JVM would warn on every launch. -->
         <glass.mac.option>-Deditora.glassMac=none</glass.mac.option>
         <!-- Personal fork of RichTextFX (adds multiple cursors + column/box selection).
              groupId io.github.adriandeleon, vendored in the in-project m2-repo (see <repositories>).
@@ -2193,8 +2193,9 @@
                 <!-- Metal first (the JavaFX 27 default): fixes the es2/OpenGL RTT glitches on Apple silicon
                      (M-series); es2/sw remain as fallbacks if Metal ever fails to init. -->
                 <prism.pipeline>mtl,es2,sw</prism.pipeline>
-                <!-- Only macOS's JavaFX has this package: ui/MacAppMenu reaches the application menu through it. -->
-                <glass.mac.option>--add-exports=javafx.graphics/com.sun.glass.ui.mac=com.editora</glass.mac.option>
+                <!-- Only macOS's JavaFX has this package: ui/MacAppMenu reaches the application menu through it.
+                     Opened, not just exported: the class in it that hands out the menu is package-private. -->
+                <glass.mac.option>--add-opens=javafx.graphics/com.sun.glass.ui.mac=com.editora</glass.mac.option>
             </properties>
             <!-- macOS "Open With": Editora.app's Info.plist CFBundleDocumentTypes is written by
                  scripts/aot_build.java (fixMacDocumentTypes), NOT jpackage's file-associations. jpackage
