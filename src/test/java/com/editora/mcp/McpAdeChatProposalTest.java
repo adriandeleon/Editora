@@ -235,6 +235,19 @@ class McpAdeChatProposalTest {
         assertFalse(McpChats.editsUnasked(null));
     }
 
+    /** What the agent's own permission card is skipped for: the calls Editora asks about itself, as above. */
+    @Test
+    void theCallsEditoraAsksAboutItself() {
+        assertTrue(McpChats.asksItself("propose_edit", false, true, "auto"), "a proposal always asks");
+        assertTrue(McpChats.asksItself("edit_buffer", true, true, "ask"));
+        assertTrue(McpChats.asksItself("edit_buffer", true, true, null));
+        assertTrue(McpChats.asksItself("edit_buffer", true, false, "auto"), "outside the ADE the setting decides");
+        assertFalse(McpChats.asksItself("edit_buffer", true, true, "auto"), "applied at once: the agent's card asks");
+        assertFalse(McpChats.asksItself("edit_buffer", false, true, "ask"));
+        assertFalse(McpChats.asksItself("save_buffer", true, true, "ask"));
+        assertFalse(McpChats.asksItself("execute_command", true, true, "ask"), "its own prompt is not a diff card");
+    }
+
     @Test
     void theRelayOfAChatWaitsForTheCardAsLongAsForAStartCard() {
         JsonNode propose = M.valueToTree(Map.of("name", "propose_edit"));
