@@ -41,8 +41,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * JNA interface that is missing from the metadata ends the native app at start. Listed by hand, the metadata fell a
  * dozen stores behind while nothing failed (the native image is not built in CI). This reads the classes out of the
  * source instead: every type given to Jackson to read or merge into, with all the app types inside it, and every
- * interface given to {@code Native.load}, the Settings pages whose controls are found by reflection,
- * and the C signatures the Linux bindings call.
+ * interface given to {@code Native.load} or wrapped in a proxy, the Settings pages whose controls are found by reflection,
+ * and the C signatures the Linux and macOS bindings call.
  *
  * <p>After adding a store or a binding, write the file again and commit it:
  *
@@ -68,12 +68,18 @@ class NativeMetadataTest {
 
     private static final Pattern NATIVE = Pattern.compile("Native\\.load\\([^;]*?\\b([A-Z]\\w*)\\.class\\)");
 
-    /** A C signature; one held in a constant ({@code HANDLER = FunctionDescriptor.of(…)}) is a callback's. */
-    private static final Pattern DESCRIPTOR =
-            Pattern.compile("(?<callback>[A-Z]+ = )?FunctionDescriptor\\.of(?<void>Void)?\\((?<types>[^)]*)\\)"
+    /** The listener types {@code DebugCoordinator} wraps in a proxy. */
+    private static final Pattern PROXIED = Pattern.compile("inSessionProxy\\(\\s*([A-Z][\\w.]*)\\.class");
+
+    /**
+     * A C signature; one held in a constant ({@code HANDLER = FunctionDescriptor.of(…)}) or given to
+     * {@code upcallStub} is a callback's.
+     */
+    private static final Pattern DESCRIPTOR = Pattern.compile(
+            "(?<callback>[A-Z]+ = |upcallStub\\(\\w+, )?FunctionDescriptor\\.of(?<void>Void)?\\((?<types>[^)]*)\\)"
                     + "(?:,\\s*Linker\\.Option\\.firstVariadicArg\\((?<variadic>\\d+)\\))?");
 
-    /** The names the Linux bindings give their C types, as the metadata writes those types. */
+    /** The names the Linux and macOS bindings give their C types, as the metadata writes those types. */
     private static final Map<String, String> C_TYPES = Map.ofEntries(
             Map.entry("PTR", "void*"),
             Map.entry("INT", "jint"),
@@ -81,7 +87,15 @@ class NativeMetadataTest {
             Map.entry("LONG", "jlong"),
             Map.entry("l", "jlong"),
             Map.entry("CHAR", "jbyte"),
-            Map.entry("JAVA_BYTE", "jbyte"));
+            Map.entry("JAVA_BYTE", "jbyte"),
+            Map.entry("P", "void*"),
+            Map.entry("ptr", "void*"),
+            Map.entry("ADDRESS", "void*"),
+            Map.entry("u32", "jint"),
+            Map.entry("JAVA_INT", "jint"),
+            Map.entry("JAVA_LONG", "jlong"),
+            Map.entry("JAVA_DOUBLE", "jdouble"),
+            Map.entry("NSSIZE", "struct(jdouble,jdouble)"));
 
     /** Types Jackson only ever writes: no call names their class, so the patterns above cannot see them. */
     private static final List<String> WRITTEN_ONLY = List.of("com.editora.config.HistoryStore$Snapshot");
@@ -111,6 +125,7 @@ class NativeMetadataTest {
                 "com.editora.plugin.PluginManifest", // readValue(in, PluginManifest.class)
                 "com.editora.snippet.UserSnippetFile$Reader", // @JsonDeserialize(using = …)
                 "com.editora.ui.SettingsAiPages", // SettingsWindow.controlOwners()
+                "com.editora.ui.DebugPanel$Actions", // inSessionProxy(DebugPanel.Actions.class, …)
                 "com.editora.secrets.LinuxSecretServiceStore$GLib", // Native.load("glib-2.0", GLib.class)
                 "com.editora.secrets.MacKeychainStore$Security")) {
             assertTrue(metadata.contains('"' + name + '"'), name);
@@ -121,6 +136,7 @@ class NativeMetadataTest {
         Map<String, Class<?>> bound = new TreeMap<>();
         Map<String, Class<?>> libraries = new TreeMap<>();
         Map<String, Class<?>> structures = new TreeMap<>();
+        Map<String, String> proxied = new TreeMap<>(); // by interface: the class that makes the proxy
         for (String written : WRITTEN_ONLY) {
             addWithContents(Class.forName(written, false, NativeMetadataTest.class.getClassLoader()), bound);
         }
@@ -130,6 +146,9 @@ class NativeMetadataTest {
                 for (Class<?> type : named(pattern, source, file)) {
                     addWithContents(type, bound);
                 }
+            }
+            for (Class<?> type : named(PROXIED, source, file)) {
+                proxied.put(type.getName(), className(file));
             }
             for (Class<?> type : named(NATIVE, source, file)) {
                 assertTrue(Library.class.isAssignableFrom(type), type + " is not a JNA library");
@@ -161,6 +180,12 @@ class NativeMetadataTest {
             methods.put("allPublicMethods", true);
             reflection.add(methods);
         }
+        for (Map.Entry<String, String> proxy : proxied.entrySet()) {
+            reflection.add(entry(proxy.getValue(), Map.of("proxy", List.of(proxy.getKey()))));
+            Map<String, Object> methods = entry(proxy.getValue(), proxy.getKey());
+            methods.put("allPublicMethods", true);
+            reflection.add(methods);
+        }
         for (Map.Entry<String, Class<?>> structure : structures.entrySet()) {
             String host = structure.getValue().getNestHost().getName();
             Map<String, Object> entry = entry(host, structure.getKey());
@@ -171,7 +196,7 @@ class NativeMetadataTest {
         }
         Map<String, Object> metadata = new LinkedHashMap<>();
         metadata.put("reflection", reflection);
-        metadata.put("foreign", linuxForeignCalls());
+        metadata.put("foreign", foreignCalls());
         return new ObjectMapper()
                         .enable(SerializationFeature.INDENT_OUTPUT)
                         .writeValueAsString(metadata)
@@ -180,16 +205,17 @@ class NativeMetadataTest {
     }
 
     /**
-     * The signatures of the C functions the Linux bindings call, and of the callback they pass. The macOS and Windows
-     * ones are not covered: nobody has built and run those images with them.
+     * The signatures of the C functions the Linux and macOS bindings call, and of the callbacks they pass. The Windows
+     * ones are not covered: nobody has built and run that image with them.
      */
-    private static Map<String, Object> linuxForeignCalls() throws IOException {
+    private static Map<String, Object> foreignCalls() throws IOException {
         Map<String, Object> downcalls = new TreeMap<>();
         Map<String, Object> upcalls = new TreeMap<>();
         for (Path file : sources()) {
             String name = file.getFileName().toString();
             String source = Files.readString(file);
-            if (!(name.startsWith("Linux") || name.equals("SdBus.java")) || !source.contains("FunctionDescriptor.")) {
+            boolean covered = name.startsWith("Linux") || name.equals("SdBus.java") || name.startsWith("Mac");
+            if (!covered || !source.contains("FunctionDescriptor.")) {
                 continue;
             }
             Matcher call = DESCRIPTOR.matcher(source);
@@ -247,6 +273,11 @@ class NativeMetadataTest {
         }
     }
 
+    private static String className(Path file) {
+        String path = MAIN.relativize(file).toString().replace('\\', '/').replace('/', '.');
+        return path.substring(0, path.length() - ".java".length());
+    }
+
     /** The app classes {@code pattern} names in {@code source}; one from a library or the JDK is left out. */
     private static List<Class<?>> named(Pattern pattern, String source, Path file) {
         TreeSet<String> names = new TreeSet<>();
@@ -254,8 +285,7 @@ class NativeMetadataTest {
         while (match.find()) {
             names.add(match.group(1));
         }
-        String path = MAIN.relativize(file).toString().replace('\\', '/').replace('/', '.');
-        String outer = path.substring(0, path.length() - ".java".length());
+        String outer = className(file);
         List<Class<?>> found = new ArrayList<>();
         for (String name : names) {
             Class<?> type = resolve(name, outer, source);

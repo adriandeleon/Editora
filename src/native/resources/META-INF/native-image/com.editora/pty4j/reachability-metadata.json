@@ -93,6 +93,16 @@
           "parameterTypes": []
         }
       ]
+    },
+    {
+      "condition": {
+        "typeReached": "com.pty4j.PtyProcessBuilder"
+      },
+      "type": {
+        "proxy": [
+          "com.pty4j.unix.macosx.OSFacadeImpl$MacOSX_C_lib"
+        ]
+      }
     }
   ],
   "resources": [
@@ -101,6 +111,18 @@
         "typeReached": "com.pty4j.PtyProcessBuilder"
       },
       "glob": "resources/com/pty4j/native/linux/x86-64/libpty.so"
+    },
+    {
+      "condition": {
+        "typeReached": "com.pty4j.PtyProcessBuilder"
+      },
+      "glob": "resources/com/pty4j/native/darwin/libpty.dylib"
+    },
+    {
+      "condition": {
+        "typeReached": "com.pty4j.PtyProcessBuilder"
+      },
+      "glob": "resources/com/pty4j/native/darwin/pty4j-unix-spawn-helper"
     }
   ]
 }

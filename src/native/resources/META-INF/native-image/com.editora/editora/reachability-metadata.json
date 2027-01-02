@@ -131,23 +131,6 @@
     },
     {
       "condition": {
-        "typeReached": "com.editora.dap.DapManager"
-      },
-      "type": {
-        "proxy": [
-          "com.editora.dap.DapManager$Listener"
-        ]
-      }
-    },
-    {
-      "condition": {
-        "typeReached": "com.editora.dap.DapManager"
-      },
-      "type": "com.editora.dap.DapManager$Listener",
-      "allPublicMethods": true
-    },
-    {
-      "condition": {
         "typeReached": "org.eclipse.tm4e.core.registry.Registry"
       },
       "type": "org.eclipse.tm4e.core.internal.grammar.raw.RawCaptures"
@@ -273,6 +256,13 @@
         "typeReached": "com.editora.tray.LinuxStatusNotifier"
       },
       "type": "com.editora.tray.LinuxStatusNotifier",
+      "allDeclaredMethods": true
+    },
+    {
+      "condition": {
+        "typeReached": "com.editora.tray.MacStatusItem"
+      },
+      "type": "com.editora.tray.MacStatusItem",
       "allDeclaredMethods": true
     }
   ]
