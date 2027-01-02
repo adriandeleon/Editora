@@ -1815,19 +1815,23 @@ final class AgentSession implements AcpClient.Host {
                 reviewing ? null : claudeTranscripts(),
                 host.settings().isAgentPreferEditoraTools(),
                 place.chatId(),
-                reviewing ? tool -> false : this::editoraAsks); // an AI review is refused whatever it asks for
+                reviewing ? (tool, input) -> false : this::editoraAsks); // an AI review is refused whatever it asks for
         return new com.editora.agent.InProcessAcpTransport(
                 "claude-cli", com.editora.claudecli.ClaudeCodeAgent.server(config));
     }
 
     /**
-     * Whether Editora shows its own card for this chat's agent calling Editora's tool {@code tool} ({@link
+     * Whether Editora shows its own card for this chat's agent calling Editora's tool {@code tool} with {@code input} ({@link
      * com.editora.mcp.McpChats#asksItself}), so the Claude Code CLI's permission card for it is skipped. Reads the
      * setting and the chat's mode as they are now. A wait thread.
      */
-    private boolean editoraAsks(String tool) {
+    private boolean editoraAsks(String tool, com.fasterxml.jackson.databind.JsonNode input) {
         return com.editora.mcp.McpChats.asksItself(
-                tool, host.settings().isMcpEditsNeedApproval(), place.chatId() != null, currentModeId);
+                tool,
+                input.path("dry_run").asBoolean(false),
+                host.settings().isMcpEditsNeedApproval(),
+                place.chatId() != null,
+                currentModeId);
     }
 
     /** Where the Claude Code CLI's chats are kept to be shown again ({@code claude-cli-chats}); null with no config. */

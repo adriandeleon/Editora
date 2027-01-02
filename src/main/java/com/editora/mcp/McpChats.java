@@ -646,13 +646,19 @@ public final class McpChats {
      * Whether Editora shows its own card for an agent's call of its tool {@code tool} ({@code edit_buffer}, without the
      * {@code mcp__editora__} prefix), so the agent's permission card for the same call would ask twice: {@code
      * propose_edit} always, {@code edit_buffer} while every agent edit needs approval ({@code editsNeedApproval})
-     * unless the caller is an ADE chat ({@code adeChat}) whose {@code mode} edits without asking, as {@link McpTools}
-     * decides. Pure.
+     * unless the caller is an ADE chat ({@code adeChat}) whose {@code mode} edits without asking, and the planned
+     * changes ({@code rename_symbol}, {@code apply_code_action}, {@code format_buffer}) as {@code edit_buffer}, but
+     * never for a {@code dryRun}, which only describes the change. As {@link McpTools} decides, except that a planned
+     * change that moves files also asks in a mode that edits without asking: that is known only once it is planned, so
+     * the agent's own card stays there. Pure.
      */
-    public static boolean asksItself(String tool, boolean editsNeedApproval, boolean adeChat, @Nullable String mode) {
+    public static boolean asksItself(
+            String tool, boolean dryRun, boolean editsNeedApproval, boolean adeChat, @Nullable String mode) {
         return switch (tool) {
             case "propose_edit" -> true;
             case "edit_buffer" -> editsNeedApproval && !(adeChat && editsUnasked(mode));
+            case "rename_symbol", "apply_code_action", "format_buffer" ->
+                !dryRun && editsNeedApproval && !(adeChat && editsUnasked(mode));
             default -> false;
         };
     }

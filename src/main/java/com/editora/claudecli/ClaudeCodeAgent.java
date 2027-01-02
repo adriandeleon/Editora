@@ -24,7 +24,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.Predicate;
+import java.util.function.BiPredicate;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -166,7 +166,7 @@ public final class ClaudeCodeAgent {
      * ({@value #EDITORA_SERVER}) is asked to prefer its tools ({@link ClaudeCli#EDITORA_TOOLS_PROMPT}). {@code
      * sessionId} is the ADE session the chat runs for, put on the process's label for the session's Activity (null:
      * none). {@code editoraAsks} says whether Editora shows its own card for a call of its MCP tool (named without the
-     * {@code mcp__editora__} prefix, e.g. {@code edit_buffer}): the CLI's permission request for that call is then
+     * {@code mcp__editora__} prefix, e.g. {@code edit_buffer}) with its arguments: the CLI's permission request for that call is then
      * allowed without the panel's card, so the user is asked once, on the card with the diff (called on a wait
      * thread).
      */
@@ -181,7 +181,7 @@ public final class ClaudeCodeAgent {
             @Nullable ClaudeTranscript transcripts,
             boolean preferEditoraTools,
             @Nullable String sessionId,
-            Predicate<String> editoraAsks) {
+            BiPredicate<String, JsonNode> editoraAsks) {
 
         /** A config whose CLI is asked about every Editora tool call, as about its other tools. */
         public Config(
@@ -206,7 +206,7 @@ public final class ClaudeCodeAgent {
                     transcripts,
                     preferEditoraTools,
                     sessionId,
-                    tool -> false);
+                    (tool, input) -> false);
         }
 
         /** A config for no ADE session. */
@@ -1988,14 +1988,14 @@ public final class ClaudeCodeAgent {
     /**
      * {@code can_use_tool}: the panel's permission card (or question card), its answer in the CLI's terms. A call of
      * one of Editora's tools that Editora asks about itself ({@link Config#editoraAsks}: {@code propose_edit}, {@code
-     * edit_buffer} while every agent edit needs approval) is allowed here without a card: its diff card asks once,
+     * edit_buffer} and the refactoring tools while every agent edit needs approval) is allowed here without a card: its diff card asks once,
      * where an Ask chat used to get this card first and then that one (2026-12-15).
      */
     private ObjectNode permission(Chat c, JsonNode request) throws InterruptedException {
         String tool = request.path("tool_name").asText("");
         JsonNode input = request.path("input");
         String editoraTool = editoraTool(tool);
-        if (editoraTool != null && config.editoraAsks().test(editoraTool)) {
+        if (editoraTool != null && config.editoraAsks().test(editoraTool, input)) {
             return ClaudeStream.allow(m, input, null);
         }
         if (tool.equals(ASK_TOOL)) {
