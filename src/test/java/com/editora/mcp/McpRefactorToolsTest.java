@@ -2,6 +2,7 @@ package com.editora.mcp;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -376,6 +377,45 @@ class McpRefactorToolsTest {
         payload(call(ade, "rename_symbol", AT + ",\"new_name\":\"Total\"}"));
         assertEquals(1, card.asked, "a mode that asks about nothing does not ask");
         assertEquals(3, bridge.applied);
+    }
+
+    /**
+     * 2027-01-01: in an Ask chat these three were asked about twice, on the Claude Code CLI's permission card and then
+     * on Editora's. The CLI's card is skipped exactly when {@link McpChats#asksItself} says Editora asks, so that has
+     * to agree with what each tool really does: too few and the user is asked twice, too many and not at all.
+     */
+    @Test
+    void theAgentsCardIsSkippedExactlyWhenEditoraShowsItsOwn() throws Exception {
+        for (boolean setting : new boolean[] {true, false}) {
+            for (String mode : Arrays.asList("ask", "default", "plan", null, "edit", "auto", "bypassPermissions")) {
+                for (boolean dryRun : new boolean[] {false, true}) {
+                    for (String tool : List.of("rename_symbol", "apply_code_action", "format_buffer")) {
+                        bridge.approval = setting;
+                        Card card = new Card();
+                        card.mode = mode;
+                        McpTools ade = tools.forChat(new McpChats.Chat("p", card), null);
+                        ObjectNode r = call(ade, tool, arguments(ade, tool, dryRun));
+                        String which = tool + " in " + mode + ", setting " + setting + ", dry run " + dryRun;
+                        assertFalse(isError(r), which + ": " + r);
+                        assertEquals(card.asked == 1, McpChats.asksItself(tool, dryRun, setting, true, mode), which);
+                    }
+                }
+            }
+        }
+        assertTrue(McpChats.asksItself("rename_symbol", false, true, false, "auto"), "outside the ADE: the setting");
+    }
+
+    private String arguments(McpTools on, String tool, boolean dryRun) throws Exception {
+        String dry = ",\"dry_run\":" + dryRun + "}";
+        return switch (tool) {
+            case "rename_symbol" -> AT + ",\"new_name\":\"sum\"" + dry;
+            case "format_buffer" -> "{\"path\":\"/p/A.java\"" + dry;
+            default ->
+                "{\"id\":\""
+                        + payload(call(on, "code_actions", AT + "}"))
+                                .at("/0/id")
+                                .asText() + "\"" + dry;
+        };
     }
 
     @Test

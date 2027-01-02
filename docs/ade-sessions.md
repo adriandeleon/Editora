@@ -1344,7 +1344,10 @@ so it would have them twice.
     for each `edit_buffer`). Clients outside the ADE keep the setting.
   - The agent's own permission card is skipped for a call Editora asks about itself (`McpChats.asksItself`:
     `propose_edit`, and `edit_buffer` while the card above asks), so the user is asked once, on the diff card
-    (`ClaudeCodeAgent.Config.editoraAsks`; 2026-12-15: an Ask chat got the CLI's card, then the diff card).
+    (`ClaudeCodeAgent.Config.editoraAsks`; 2026-12-15: an Ask chat got the CLI's card, then the diff card). Since
+    2027-01-01 so it is for `rename_symbol`, `apply_code_action` and `format_buffer`. Their `dry_run` keeps the agent's
+    card, as Editora shows none for it. In a mode that edits without asking, a change that moves files can still get
+    both: that it moves files is known only once the language server has planned it, after the agent's card.
   - The card waits up to 30 minutes, as a start card does, and so does the chat's relay for these calls
     (`McpStdio.timeout(…, chat)`). A cancel withdraws it.
   - A chat with no ADE window to ask in is not offered `propose_edit`, and a call is refused at once

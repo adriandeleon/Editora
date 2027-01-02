@@ -112,7 +112,7 @@ class ClaudeCodeAgentTest {
     private final ClaudePlanUsage planUsage = new ClaudePlanUsage(java.time.Clock.systemUTC());
 
     /** Which of Editora's tools Editora asks about itself, for the agents this test starts ({@code editoraAsks}). */
-    private java.util.function.Predicate<String> editoraAsks = tool -> false;
+    private java.util.function.BiPredicate<String, JsonNode> editoraAsks = (tool, input) -> false;
 
     /** The {@code agentPreferEditoraTools} setting the agents this test starts are made with. */
     private boolean preferTools;
@@ -632,13 +632,14 @@ class ClaudeCodeAgentTest {
     void anEditoraToolEditoraAsksAboutItselfGetsNoSecondCard() throws Exception {
         Files.writeString(dir.resolve("note.txt"), "hello world\n");
         List<String> consulted = new CopyOnWriteArrayList<>();
-        editoraAsks = tool -> consulted.add(tool) && tool.equals("edit_buffer");
+        editoraAsks = (tool, input) ->
+                consulted.add(tool + " " + input.path("new_string").asText()) && tool.equals("edit_buffer");
         AcpClient client = start("editora-edit-ask.jsonl");
         try {
             String sid = client.newSession(dir).get(60, TimeUnit.SECONDS).sessionId();
             assertEquals("end_turn", client.prompt(sid, "Edit it").get(60, TimeUnit.SECONDS));
 
-            assertEquals(List.of("edit_buffer"), consulted);
+            assertEquals(List.of("edit_buffer goodbye"), consulted, "asked with the call's own arguments");
             assertEquals(List.of(), host.requests, "no permission card: Editora's own card asks");
             JsonNode answer = received().stream()
                     .filter(n -> n.path("type").asText().equals("control_response"))
