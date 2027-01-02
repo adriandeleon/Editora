@@ -50,6 +50,18 @@
   "reflection": [
     {
       "condition": {
+        "typeReached": "com.editora.ui.MacAppMenu"
+      },
+      "type": "com.sun.glass.ui.mac.MacApplication",
+      "methods": [
+        {
+          "name": "getAppleMenu",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "condition": {
         "typeReached": "com.google.gson.Gson"
       },
       "type": "com.google.gson.internal.bind.JavaTimeTypeAdapters",
