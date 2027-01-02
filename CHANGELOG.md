@@ -105,6 +105,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **Diff** and from **Rewind**, because Git names the folder by its real path and the two were compared as text.
 - **Turning a kind of data on in Settings Sync no longer deletes it.** A kind that was switched off while another computer
   sent changes looked emptied here when it was switched on again, and was removed from the repository and every computer.
+- **A Claude Code session asks once about an edit made through Editora.** With **Ask before applying an
+  agent's edits** on, a session in Ask mode showed Claude Code's permission card, without the change, and then Editora's card with the diff.
+  Only the one with the diff is shown now.
 - **A review finding's Fix and Dismiss stay in view in the ADE's Diff pane and Review mode.** Under a hunk with a long
   code line, the finding's card was as wide as that line, so its buttons and the end of its text were off the pane. The
   card, and Review mode's comment field, are now as wide as what shows, wrap their text, and stay in place while the
