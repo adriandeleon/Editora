@@ -132,11 +132,11 @@ public final class MacAppMenu {
             if (!(found instanceof Menu menu)) {
                 return "none (no application menu)";
             }
+            // No separators: macOS's Glass puts one at the end of the menu whatever index it is inserted at, which
+            // left Hide between the two items. The items JavaFX put there cannot be added again once removed.
             menu.insert(glass.createMenuItem(aboutTitle, callback(about)), 0);
-            menu.insert(MenuItem.Separator, 1);
             MenuItem item = glass.createMenuItem(settingsTitle, callback(settings)); // no key equivalent
-            menu.insert(item, 2);
-            menu.insert(MenuItem.Separator, 3);
+            menu.insert(item, 1);
             settingsItem = item;
             return "about, settings";
         }
