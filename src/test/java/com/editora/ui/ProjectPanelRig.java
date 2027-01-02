@@ -281,7 +281,7 @@ final class ProjectPanelRig implements AutoCloseable {
                             .filter(type -> type.getButtonData() == answer)
                             .findFirst()
                             .orElse(pane.getButtonTypes().get(0));
-                    ((Button) pane.lookupButton(button)).fire();
+                    FxDialogs.afterThisFrame(((Button) pane.lookupButton(button))::fire);
                 }
             }
         };

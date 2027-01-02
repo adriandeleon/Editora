@@ -8,7 +8,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 
 import javafx.animation.AnimationTimer;
-import javafx.application.Platform;
 import javafx.event.Event;
 import javafx.scene.Node;
 import javafx.scene.Parent;
@@ -30,7 +29,6 @@ import javafx.scene.control.TextInputControl;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.stage.Window;
-import javafx.stage.WindowEvent;
 
 /**
  * Answers the questions the Git and diff features put to the user in a test: a modal dialog, an in-scene
@@ -76,22 +74,8 @@ final class OverlayTestKit {
                                         .map(ButtonType::getText)
                                         .toList()));
                     }
+                    FxDialogs.afterThisFrame(() -> FxDialogs.press(pane, answer));
                     answered.countDown();
-                    // Not from inside this frame. Where a resize repaints at once (macOS, Windows) the frame
-                    // can run while the dialog is still being shown; closing it there, before showAndWait
-                    // has started waiting, leaves showAndWait waiting for good. Posted, the answer arrives
-                    // once the dialog is up and waiting.
-                    Platform.runLater(() -> {
-                        if (answer == null) {
-                            Event.fireEvent(window, new WindowEvent(window, WindowEvent.WINDOW_CLOSE_REQUEST));
-                        } else {
-                            ((Button) pane.lookupButton(pane.getButtonTypes().stream()
-                                            .filter(type -> type.getButtonData() == answer)
-                                            .findFirst()
-                                            .orElseThrow()))
-                                    .fire();
-                        }
-                    });
                     return;
                 }
             }

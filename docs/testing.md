@@ -962,6 +962,9 @@ Each item below caused flakes that were fixed in this repository.
   late. A `.` that accepts a completion closes the list and, as a trigger character, opens the next one: a wait for
   "no list" passed only when it looked in between. Check a synchronous effect in the FX turn that caused it, and wait
   for the state things settle in.
+- **Answer a dialog after the frame, not in it.** On macOS and Windows a resize repaints at once, so an
+  `AnimationTimer` can run inside the dialog's `show()`. Closed there, `showAndWait` waits for good. Answer through
+  `FxDialogs.afterThisFrame` (guarded by `DialogAnswersWaitForShowFxTest`).
 - **Use a test clock for time-dependent code.** "Today", throttles, "settled for 2 s" and deadlines measured on
   the wall clock break when a test is slow or runs at midnight; inject the clock (`ListingService`'s clocks,
   `FileHistoryPanel`'s clock, `ProjectPanel.externalThrottleClockForTest`).

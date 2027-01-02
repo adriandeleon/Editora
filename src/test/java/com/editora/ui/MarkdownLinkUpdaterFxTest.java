@@ -10,7 +10,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import javafx.animation.AnimationTimer;
-import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.DialogPane;
 import javafx.stage.Window;
@@ -425,11 +424,7 @@ class MarkdownLinkUpdaterFxTest {
                             && window.getScene().getRoot() instanceof DialogPane pane) {
                         stop();
                         seen.set(pane);
-                        ((Button) pane.lookupButton(pane.getButtonTypes().stream()
-                                        .filter(type -> type.getButtonData() == answer)
-                                        .findFirst()
-                                        .orElseThrow()))
-                                .fire();
+                        FxDialogs.afterThisFrame(() -> FxDialogs.press(pane, answer));
                         return;
                     }
                 }

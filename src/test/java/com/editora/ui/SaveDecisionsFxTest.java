@@ -16,7 +16,6 @@ import javafx.animation.Animation;
 import javafx.animation.AnimationTimer;
 import javafx.event.Event;
 import javafx.scene.Node;
-import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
@@ -26,7 +25,6 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Window;
-import javafx.stage.WindowEvent;
 
 import com.editora.base.PathDisplay;
 import com.editora.command.CommandRegistry;
@@ -791,16 +789,8 @@ class SaveDecisionsFxTest {
                         continue;
                     }
                     stop();
+                    FxDialogs.afterThisFrame(() -> FxDialogs.press(pane, answer));
                     answered.countDown();
-                    if (answer == null) {
-                        Event.fireEvent(window, new WindowEvent(window, WindowEvent.WINDOW_CLOSE_REQUEST));
-                    } else {
-                        ((Button) pane.lookupButton(pane.getButtonTypes().stream()
-                                        .filter(type -> type.getButtonData() == answer)
-                                        .findFirst()
-                                        .orElseThrow()))
-                                .fire();
-                    }
                     return;
                 }
             }

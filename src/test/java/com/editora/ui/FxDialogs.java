@@ -5,6 +5,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 
 import javafx.animation.AnimationTimer;
+import javafx.application.Platform;
 import javafx.event.Event;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
@@ -20,6 +21,32 @@ import javafx.stage.WindowEvent;
 final class FxDialogs {
 
     private FxDialogs() {}
+
+    /**
+     * Runs {@code answer}, which closes a dialog, once the frame in progress is over. Every {@link AnimationTimer}
+     * that answers a dialog goes through this. Where a resize repaints at once (macOS and Windows) a frame can run
+     * inside the dialog's {@code show()}; closed there, before {@code showAndWait} has started waiting, the dialog
+     * goes away and {@code showAndWait} waits for good. Posted, the answer arrives once the dialog is up and waiting.
+     *
+     * <p>Open a latch after this call, not before it: what the test then posts to the FX thread runs after the answer.
+     */
+    static void afterThisFrame(Runnable answer) {
+        Platform.runLater(answer);
+    }
+
+    /** Presses the button of kind {@code answer} in {@code pane}'s dialog; null closes its window instead. */
+    static void press(DialogPane pane, ButtonBar.ButtonData answer) {
+        if (answer == null) {
+            Window window = pane.getScene().getWindow();
+            Event.fireEvent(window, new WindowEvent(window, WindowEvent.WINDOW_CLOSE_REQUEST));
+            return;
+        }
+        ((Button) pane.lookupButton(pane.getButtonTypes().stream()
+                        .filter(type -> type.getButtonData() == answer)
+                        .findFirst()
+                        .orElseThrow()))
+                .fire();
+    }
 
     /**
      * Runs {@code action} on the FX thread; the first showing dialog matching {@code which} gets its button of
@@ -42,15 +69,7 @@ final class FxDialogs {
                     }
                     stop();
                     seen.set(pane);
-                    if (answer == null) {
-                        Event.fireEvent(window, new WindowEvent(window, WindowEvent.WINDOW_CLOSE_REQUEST));
-                    } else {
-                        ((Button) pane.lookupButton(pane.getButtonTypes().stream()
-                                        .filter(type -> type.getButtonData() == answer)
-                                        .findFirst()
-                                        .orElseThrow()))
-                                .fire();
-                    }
+                    afterThisFrame(() -> press(pane, answer));
                     return;
                 }
             }

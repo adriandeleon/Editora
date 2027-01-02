@@ -295,7 +295,7 @@ final class SettingsRig implements AutoCloseable {
             }
             // None yet: the action may show one later (an answer from another thread). Look again shortly.
             PauseTransition again = new PauseTransition(Duration.millis(10));
-            again.setOnFinished(e -> responder[0].run());
+            again.setOnFinished(e -> FxDialogs.afterThisFrame(responder[0]));
             again.play();
         };
         Platform.runLater(responder[0]);
@@ -351,15 +351,12 @@ final class SettingsRig implements AutoCloseable {
                             && window.getScene() != null
                             && window.getScene().getRoot() instanceof DialogPane pane) {
                         stop();
-                        answered.complete(new Shown(
+                        Shown shown = new Shown(
                                 window instanceof Stage s ? s.getTitle() : null,
                                 pane.getHeaderText(),
-                                pane.getContentText()));
-                        ((Button) pane.lookupButton(pane.getButtonTypes().stream()
-                                        .filter(type -> type.getButtonData() == answer)
-                                        .findFirst()
-                                        .orElseThrow()))
-                                .fire();
+                                pane.getContentText());
+                        FxDialogs.afterThisFrame(() -> FxDialogs.press(pane, answer));
+                        answered.complete(shown);
                         return;
                     }
                 }

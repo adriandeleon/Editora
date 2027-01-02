@@ -357,8 +357,8 @@ class SaveGuardsFxTest {
                             .filter(type -> type.getButtonData() == buttonData)
                             .findFirst()
                             .ifPresent(type -> {
+                                FxDialogs.afterThisFrame(((Button) pane.lookupButton(type))::fire);
                                 pressed.countDown();
-                                ((Button) pane.lookupButton(type)).fire();
                             });
                 }
                 if (pressed.getCount() == 0) {
